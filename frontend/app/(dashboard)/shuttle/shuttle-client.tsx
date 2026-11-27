@@ -992,12 +992,15 @@ function ShuttleRowFormCells({
         />
       </td>
       <td className="border-r border-slate-100 px-2 py-1 align-middle">
-        <ComboCell
-          value={value.interview_result}
-          options={options.interviewResults}
-          onSelect={(v) => selectCombo("interview_result", v)}
-          onManageOptions={() => onManageOptions("interview_result", "Kết quả")}
-        />
+        {/* Chưa đón được → không đi PV, không có kết quả: ẩn ô (yêu cầu người dùng 2026-11-27). */}
+        {/chưa\s*đón/i.test(value.status) ? null : (
+          <ComboCell
+            value={value.interview_result}
+            options={options.interviewResults}
+            onSelect={(v) => selectCombo("interview_result", v)}
+            onManageOptions={() => onManageOptions("interview_result", "Kết quả")}
+          />
+        )}
       </td>
       <td className="border-r border-slate-100 px-1 py-1 align-middle">
         <ComboCell
