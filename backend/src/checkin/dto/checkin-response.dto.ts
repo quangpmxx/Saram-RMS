@@ -30,6 +30,8 @@ export interface CheckinRecordResponseDto {
   allowed_radius_meters: number;
   distance_from_company_meters: number;
   status: CheckinStatusValue;
+  /** Phút đi muộn (0 = đúng giờ, null = văn phòng chưa đặt giờ đi làm). */
+  late_minutes: number | null;
   ip_address: string | null;
   user_agent: string | null;
   device: string | null;
@@ -63,6 +65,16 @@ export interface CompanyLocationResponseDto {
   allowed_radius_meters: number;
   updated_at: string;
   updated_by_name: string;
+}
+
+/** Giờ đi làm của 1 văn phòng (2026-11-30). */
+export interface WorkTimeResponseDto {
+  office: string;
+  /** false = văn phòng chưa cài vị trí → chưa đặt giờ được. */
+  location_configured: boolean;
+  work_start_time: string | null;
+  /** Giờ đi làm người trực ca Sáng (T2–T7) — null = dùng giờ chung. */
+  duty_start_time: string | null;
 }
 
 /** Mục 11: 1 dòng trong "trang quản lý Check in" — 1 nhân viên + bản ghi Check in của họ (null nếu chưa Check in ngày đang xem). */

@@ -16,7 +16,11 @@ describe('LeaveRequestsService', () => {
   let service: LeaveRequestsService;
   let prisma: {
     account: { findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock };
-    attendanceRecord: { findMany: jest.Mock; upsert: jest.Mock };
+    attendanceRecord: {
+      findMany: jest.Mock;
+      upsert: jest.Mock;
+      deleteMany: jest.Mock;
+    };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
     leaveRequest: {
@@ -24,8 +28,13 @@ describe('LeaveRequestsService', () => {
       findUnique: jest.Mock;
       findMany: jest.Mock;
       update: jest.Mock;
+      delete: jest.Mock;
     };
-    notification: { createMany: jest.Mock; findMany: jest.Mock };
+    notification: {
+      createMany: jest.Mock;
+      findMany: jest.Mock;
+      deleteMany: jest.Mock;
+    };
   };
   let auditLog: { log: jest.Mock };
 
@@ -109,6 +118,7 @@ describe('LeaveRequestsService', () => {
       attendanceRecord: {
         findMany: jest.fn().mockResolvedValue([]),
         upsert: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       $transaction: jest.fn(),
       $queryRaw: jest.fn().mockResolvedValue([]),
@@ -117,10 +127,12 @@ describe('LeaveRequestsService', () => {
         findUnique: jest.fn(),
         findMany: jest.fn(),
         update: jest.fn(),
+        delete: jest.fn().mockResolvedValue({}),
       },
       notification: {
         createMany: jest.fn().mockResolvedValue({ count: 0 }),
         findMany: jest.fn().mockResolvedValue([]),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
     };
     auditLog = { log: jest.fn().mockResolvedValue(undefined) };
@@ -140,6 +152,49 @@ describe('LeaveRequestsService', () => {
     prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
       fn(prisma),
     );
+  });
+
+  describe('remove', () => {
+    it('xoá đơn đã duyệt → huỷ ô chấm công theo đơn và trả lại ngày phép NP', async () => {
+      prisma.leaveRequest.findUnique.mockResolvedValue({
+        ...baseRequest,
+        status: 'approved',
+      });
+      prisma.attendanceRecord.findMany.mockResolvedValue([
+        { status: 'paid_leave' },
+        { status: 'paid_leave' },
+        { status: 'unpaid_leave' },
+      ]);
+      prisma.account.findUnique.mockResolvedValue({ remainingLeaveDays: 1 });
+
+      await service.remove('req-1', admin);
+
+      const where = {
+        accountId: 'sale-1',
+        date: { gte: baseRequest.startDate, lte: baseRequest.endDate },
+        note: 'Theo đơn nghỉ phép đã duyệt',
+      };
+      expect(prisma.attendanceRecord.deleteMany).toHaveBeenCalledWith({
+        where,
+      });
+      expect(prisma.account.update).toHaveBeenCalledWith({
+        where: { id: 'sale-1' },
+        data: { remainingLeaveDays: 3 },
+      });
+      expect(prisma.leaveRequest.delete).toHaveBeenCalledWith({
+        where: { id: 'req-1' },
+      });
+    });
+
+    it('xoá đơn chưa duyệt → không đụng bảng chấm công', async () => {
+      prisma.leaveRequest.findUnique.mockResolvedValue(baseRequest);
+
+      await service.remove('req-1', admin);
+
+      expect(prisma.attendanceRecord.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.account.update).not.toHaveBeenCalled();
+      expect(prisma.leaveRequest.delete).toHaveBeenCalled();
+    });
   });
 
   describe('create', () => {
@@ -452,6 +507,7 @@ describe('LeaveRequestsService', () => {
     it('đơn không ở trạng thái pending_leader -> BadRequestException', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -608,6 +664,7 @@ describe('LeaveRequestsService', () => {
     it('duyệt -> chuyển approved, báo người làm đơn', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -637,6 +694,7 @@ describe('LeaveRequestsService', () => {
     it('từ chối -> chuyển rejected, ghi audit log actionType=reject', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -668,6 +726,7 @@ describe('LeaveRequestsService', () => {
     it('adminDecide: UPDATE kèm điều kiện trạng thái; người đến sau nhận 409, không ghi audit/thông báo', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -710,6 +769,7 @@ describe('LeaveRequestsService', () => {
     it('duyệt -> tự chấm công: ghi đè ô có sẵn, NP đến hết phép, còn lại N (2026-11-09)', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -751,6 +811,7 @@ describe('LeaveRequestsService', () => {
     it('duyệt -> ô đã là NP sẵn thì giữ, không trừ phép lần nữa', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -775,9 +836,45 @@ describe('LeaveRequestsService', () => {
       });
     });
 
+    it('duyệt đơn nghỉ thường (không tick Dùng phép) -> chấm N, ô NP cũ hoàn phép (2026-11-30)', async () => {
+      prisma.leaveRequest.findUnique.mockResolvedValue({
+        ...baseRequest,
+        useLeave: false,
+        status: 'pending_admin',
+        account: baseAccount,
+      });
+      prisma.leaveRequest.update.mockResolvedValue({
+        ...baseRequest,
+        status: 'approved',
+      });
+      prisma.account.findUnique.mockResolvedValue({
+        remainingLeaveDays: 5,
+        attendanceTracked: true,
+      });
+      prisma.attendanceRecord.findMany.mockResolvedValue([
+        { date: new Date('2026-08-02T00:00:00.000Z'), status: 'paid_leave' },
+      ]);
+
+      await service.adminDecide('req-1', { decision: 'approved' }, admin);
+
+      const statuses = prisma.attendanceRecord.upsert.mock.calls.map(
+        (call: [{ create: { status: string } }]) => call[0].create.status,
+      );
+      expect(statuses).toEqual([
+        'unpaid_leave',
+        'unpaid_leave',
+        'unpaid_leave',
+      ]);
+      expect(prisma.account.update).toHaveBeenCalledWith({
+        where: { id: 'sale-1' },
+        data: { remainingLeaveDays: 6 },
+      });
+    });
+
     it('duyệt -> nhân viên đã tắt "Chấm công" thì không chấm', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -799,6 +896,7 @@ describe('LeaveRequestsService', () => {
     it('từ chối -> không đụng bảng chấm công', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });
@@ -816,6 +914,7 @@ describe('LeaveRequestsService', () => {
     it('lỗi khác P2025 được ném lại nguyên vẹn', async () => {
       prisma.leaveRequest.findUnique.mockResolvedValue({
         ...baseRequest,
+        useLeave: true,
         status: 'pending_admin',
         account: baseAccount,
       });

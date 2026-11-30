@@ -24,6 +24,8 @@ import { SaleReminderModule } from './sale-reminder/sale-reminder.module';
 import { MarketingHubModule } from './marketing-hub/marketing-hub.module';
 import { PancakeModule } from './pancake/pancake.module';
 import { DailyReportsModule } from './daily-reports/daily-reports.module';
+import { DutyRosterModule } from './duty-roster/duty-roster.module';
+import { LatePenaltyModule } from './late-penalty/late-penalty.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { LeaveAccrualModule } from './leave-accrual/leave-accrual.module';
 import { CheckinModule } from './checkin/checkin.module';
@@ -70,6 +72,8 @@ import { RolesGuard } from './common/guards/roles.guard';
     MarketingHubModule,
     PancakeModule,
     DailyReportsModule,
+    DutyRosterModule,
+    LatePenaltyModule,
     AttendanceModule,
     LeaveAccrualModule,
     CheckinModule,

@@ -973,6 +973,9 @@ model LeaveRequest {
   reason        String             @db.VarChar(1000)
   /// "Đã bàn giao công việc cho" — tự do, không bắt buộc.
   handoverTo    String?            @map("handover_to") @db.VarChar(255)
+  /// Tick "Dùng phép" (2026-11-30): true → duyệt chấm NP (trừ phép, hết phép thì N);
+  /// false → nghỉ thường, duyệt chấm N. Đơn cũ mặc định true (giữ cách cũ).
+  useLeave      Boolean            @default(true) @map("use_leave")
   status        LeaveRequestStatus @default(pending_leader)
 
   leaderDecisionById String?        @map("leader_decision_by") @db.Uuid
@@ -1371,7 +1374,10 @@ model CheckinRecord {
   /// HỢP_LỆ / NGOÀI_CÔNG_TY / CẦN_XÁC_MINH (Mục 4) — CẦN_XÁC_MINH được ưu
   /// tiên hơn (ghi đè) khi accuracy > 100m HOẶC thiếu thông tin thiết bị
   /// (Mục 9), tính ở checkin.service.ts, không tính lại ở nơi khác.
-  status CheckinStatus
+  status      CheckinStatus
+  /// Số phút muộn so với giờ đi làm của văn phòng, tính lúc check in
+  /// (2026-11-30). 0 = đúng giờ; null = văn phòng chưa đặt giờ đi làm.
+  lateMinutes Int?          @map("late_minutes")
 
   /// Phase 3 — IP/thiết bị/trình duyệt (Mục 5). IP lấy từ REQUEST phía
   /// server (KHÔNG tin IP frontend tự gửi) — xem checkin.service.ts +
@@ -1437,15 +1443,19 @@ enum CheckinStatus {
  * Check in nên không được đụng tới.
  */
 model CompanyLocationConfig {
-  id            String   @id @default(uuid()) @db.Uuid
-  address       String   @db.VarChar(500)
-  latitude      Float
-  longitude     Float
-  allowedRadius Int      @default(100) @map("allowed_radius_meters")
+  id               String   @id @default(uuid()) @db.Uuid
+  address          String   @db.VarChar(500)
+  latitude         Float
+  longitude        Float
+  allowedRadius    Int      @default(100) @map("allowed_radius_meters")
   /// Mỗi văn phòng một vị trí (2026-11-12) — bản ghi cũ là của VP Hà Nội.
-  office        String   @default("hanoi") @db.VarChar(20)
-  updatedById   String   @map("updated_by") @db.Uuid
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  office           String   @default("hanoi") @db.VarChar(20)
+  /// Giờ đi làm "HH:mm" (2026-11-30) — null = chưa đặt, không xét muộn.
+  workStartTime    String?  @map("work_start_time") @db.VarChar(5)
+  /// Giờ đi làm của người trực ca Sáng (T2–T7, theo Lịch trực) — null = dùng giờ chung.
+  dutyStartTime    String?  @map("duty_start_time") @db.VarChar(5)
+  updatedById      String   @map("updated_by") @db.Uuid
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   updatedBy Account @relation(fields: [updatedById], references: [id])
 
@@ -2515,4 +2525,49 @@ model AiAssistantConfig {
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@map("ai_assistant_config")
+}
+
+/// Lịch trực theo tuần (2026-11-30, trang Báo cáo → tab Lịch trực). Mỗi tuần
+/// 1 dòng, tính từ Thứ 2. `cells`: { "<thứ 1-7>_<ca>": ["a:<accountId>" | "t:<teamId>"] }
+/// — ca Thứ 2–7: morning/noon/evening; Chủ nhật: morning/afternoon.
+/// Không khoá ngoại tới người/nhóm: tài khoản/nhóm bị xoá thì ô tự bỏ qua khi hiển thị.
+model DutyRoster {
+  id          String   @id @default(uuid()) @db.Uuid
+  weekStart   DateTime @unique @map("week_start") @db.Date
+  cells       Json     @default("{}")
+  updatedById String   @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("duty_rosters")
+}
+
+/// Mức phạt đi muộn (2026-11-30, trang Chấm công → "Phạt đi muộn"). Luôn 1 dòng.
+/// `tiers`: [{ "max_minutes": 15, "amount": 20000 }, ..., { "max_minutes": null, "amount": 100000 }]
+/// — muộn m phút lấy mức đầu tiên có max_minutes >= m; max_minutes null = "trên mức cuối".
+model LatePenaltySetting {
+  id           String   @id @default(uuid()) @db.Uuid
+  tiers        Json     @default("[]")
+  /// Tiền phạt 1 ngày làm việc (T2–T7) không check in, không có công/đơn nghỉ.
+  absentAmount Int      @default(0) @map("absent_amount")
+  updatedById  String?  @map("updated_by") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("late_penalty_settings")
+}
+
+/// Lý do / miễn phạt cho 1 ngày của 1 nhân viên (2026-11-30). Lượt phạt tự tính
+/// từ Check in GPS, bảng này chỉ lưu phần người quản lý nhập thêm.
+model LatePenaltyNote {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  date        DateTime @db.Date
+  reason      String?  @db.VarChar(500)
+  waived      Boolean  @default(false)
+  updatedById String   @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([accountId, date])
+  @@index([date])
+  @@map("late_penalty_notes")
 }

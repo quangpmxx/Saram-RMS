@@ -1,10 +1,13 @@
 import { can } from '../common/permissions/capability-catalog';
 import { NO_MATCH_UUID } from '../common/utils/no-match-uuid';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { UpdateWorkTimeDto } from './dto/update-work-time.dto';
 import {
   AccountRole,
   CheckinStatus as CheckinStatusValue,
@@ -22,6 +25,7 @@ import {
   CheckinRecordResponseDto,
   CheckinStatusResponseDto,
   CompanyLocationResponseDto,
+  WorkTimeResponseDto,
 } from './dto/checkin-response.dto';
 import { parseUserAgent } from './user-agent.util';
 
@@ -119,6 +123,35 @@ function classifyStatus(
   return distanceMeters <= radiusMeters ? 'valid' : 'outside_company';
 }
 
+/**
+ * Số phút muộn so với giờ đi làm cố định (2026-11-30, không còn "cho phép
+ * muộn"): check in trong phút giờ đi làm trở về trước → 0. Chưa đặt giờ → null.
+ */
+function computeLateMinutes(
+  checkedInAt: Date,
+  workStartTime: string | null,
+): number | null {
+  if (!workStartTime) return null;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(checkedInAt);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  const [startH, startM] = workStartTime.split(':').map(Number);
+  const late = hour * 60 + minute - (startH * 60 + startM);
+  return late > 0 ? late : 0;
+}
+
+/** Ghi chú ô chấm công thủ công được tick tự động từ Check in. */
+const AUTO_ATTENDANCE_NOTE = 'Tự chấm theo Check in GPS';
+/** Ghi chú ô ½ công tự chấm khi đi muộn từ 1 tiếng (2026-11-30). */
+export const AUTO_HALF_DAY_NOTE = 'Đi muộn từ 1 tiếng — nghỉ nửa buổi';
+/** Đi muộn từ số phút này trở lên → chấm nghỉ nửa buổi thay vì phạt tiền. */
+export const HALF_DAY_LATE_MINUTES = 60;
+
 function toRecordResponse(record: {
   id: string;
   accountId: string;
@@ -133,6 +166,7 @@ function toRecordResponse(record: {
   allowedRadius: number;
   distanceFromCompany: number;
   status: CheckinStatusValue;
+  lateMinutes: number | null;
   ipAddress: string | null;
   userAgent: string | null;
   device: string | null;
@@ -155,6 +189,7 @@ function toRecordResponse(record: {
     allowed_radius_meters: record.allowedRadius,
     distance_from_company_meters: record.distanceFromCompany,
     status: record.status,
+    late_minutes: record.lateMinutes,
     ip_address: record.ipAddress,
     user_agent: record.userAgent,
     device: record.device,
@@ -198,6 +233,8 @@ function redactRecordResponse(
  */
 @Injectable()
 export class CheckinService {
+  private readonly logger = new Logger(CheckinService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
@@ -289,6 +326,16 @@ export class CheckinService {
       companyLocation,
     );
     const parsedUa = parseUserAgent(userAgent);
+    // Người trực ca Sáng hôm nay (theo Lịch trực, T2–T7) dùng giờ đi làm riêng.
+    const onMorningDuty =
+      !!companyLocation.dutyStartTime &&
+      (await this.isOnMorningDuty(currentUser.id, attendanceDate));
+    const lateMinutes = computeLateMinutes(
+      now,
+      onMorningDuty
+        ? companyLocation.dutyStartTime
+        : companyLocation.workStartTime,
+    );
 
     try {
       const created = await this.prisma.checkinRecord.create({
@@ -307,6 +354,7 @@ export class CheckinService {
           allowedRadius: companyLocation.allowedRadius,
           distanceFromCompany: distance,
           status,
+          lateMinutes,
           ipAddress: requestIp ?? null,
           userAgent: userAgent ?? null,
           device: parsedUa.device,
@@ -321,8 +369,32 @@ export class CheckinService {
         actionType: 'create',
         entityType: 'checkin_record',
         entityId: created.id,
-        newValue: `Trạng thái=${status}, khoảng cách=${Math.round(distance)}m`,
+        newValue: `Trạng thái=${status}, khoảng cách=${Math.round(distance)}m${lateMinutes ? `, muộn ${lateMinutes} phút` : ''}`,
       });
+
+      // Chấm công phần mềm (2026-11-30): trong bán kính + đúng giờ → tự tick
+      // 1 công; trong bán kính + muộn từ 1 tiếng → tự chấm ½ công (nghỉ nửa
+      // buổi). Muộn dưới 1 tiếng (phạt tiền) / ngoài vị trí / cần xác minh →
+      // để trống, người chấm công xem xét.
+      if (status === 'valid' && !lateMinutes) {
+        await this.autoMark(
+          currentUser.id,
+          attendanceDate,
+          currentUser.id,
+          'present',
+        );
+      } else if (
+        status === 'valid' &&
+        lateMinutes !== null &&
+        lateMinutes >= HALF_DAY_LATE_MINUTES
+      ) {
+        await this.autoMark(
+          currentUser.id,
+          attendanceDate,
+          currentUser.id,
+          'half',
+        );
+      }
 
       return toRecordResponse(created);
     } catch (error) {
@@ -366,6 +438,169 @@ export class CheckinService {
       hasDeviceInfo,
     );
     return { distance, status };
+  }
+
+  /**
+   * Tick 1 công (✓) vào bảng chấm công thủ công cho ngày check in — CHỈ khi ô
+   * đó còn trống (không ghi đè công người chấm đã tick tay / NP / đơn nghỉ),
+   * và người đó đang được tick "Chấm công". Lỗi ở đây không làm hỏng lượt
+   * check in (chỉ ghi log).
+   */
+  private async autoMark(
+    accountId: string,
+    date: Date,
+    actorId: string,
+    status: 'present' | 'half',
+  ): Promise<void> {
+    const note =
+      status === 'present' ? AUTO_ATTENDANCE_NOTE : AUTO_HALF_DAY_NOTE;
+    try {
+      const account = await this.prisma.account.findUnique({
+        where: { id: accountId },
+        select: { attendanceTracked: true },
+      });
+      if (!account?.attendanceTracked) return;
+      const result = await this.prisma.attendanceRecord.createMany({
+        data: [
+          {
+            accountId,
+            date,
+            status,
+            note,
+            createdById: actorId,
+            updatedById: actorId,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      // Duyệt hợp lệ lượt đã bị tự chấm ½ → nâng lên 1 công (chỉ ô ½ tự động).
+      const upgraded =
+        status === 'present' && result.count === 0
+          ? await this.prisma.attendanceRecord.updateMany({
+              where: {
+                accountId,
+                date,
+                status: 'half',
+                note: AUTO_HALF_DAY_NOTE,
+              },
+              data: { status: 'present', note, updatedById: actorId },
+            })
+          : { count: 0 };
+      if (result.count > 0 || upgraded.count > 0) {
+        await this.auditLog.log({
+          accountId: actorId,
+          actionType: 'create',
+          entityType: 'attendance_record',
+          entityId: accountId,
+          fieldChanged: 'checkin_auto',
+          newValue: `${date.toISOString().slice(0, 10)}: ${status} (${note})`,
+        });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Tự chấm công theo Check in thất bại (account=${accountId})`,
+        error as Error,
+      );
+    }
+  }
+
+  /**
+   * Người này có trực ca Sáng ngày `date` không — đọc Lịch trực (trang Báo cáo).
+   * Chỉ T2–T7 (Chủ nhật không áp dụng). Ô chọn cả nhóm → mọi thành viên nhóm đó.
+   */
+  private async isOnMorningDuty(
+    accountId: string,
+    date: Date,
+  ): Promise<boolean> {
+    const weekday = date.getUTCDay(); // 0 = Chủ nhật
+    if (weekday === 0) return false;
+    const monday = new Date(date.getTime() - (weekday - 1) * 86400000);
+    const roster = await this.prisma.dutyRoster.findUnique({
+      where: { weekStart: monday },
+      select: { cells: true },
+    });
+    const cell = (roster?.cells as Record<string, unknown> | undefined)?.[
+      `${weekday}_morning`
+    ];
+    if (!Array.isArray(cell)) return false;
+    if (cell.includes(`a:${accountId}`)) return true;
+    const teamIds = cell
+      .filter((v): v is string => typeof v === 'string' && v.startsWith('t:'))
+      .map((v) => v.slice(2));
+    if (teamIds.length === 0) return false;
+    const account = await this.prisma.account.findUnique({
+      where: { id: accountId },
+      select: { teamId: true },
+    });
+    return !!account?.teamId && teamIds.includes(account.teamId);
+  }
+
+  /** Giờ đi làm của 1 văn phòng (2026-11-30) — quyền checkin.manage. */
+  async getWorkTime(
+    currentUser: AuthenticatedUser,
+    office: Office = DEFAULT_OFFICE,
+  ): Promise<WorkTimeResponseDto> {
+    if (!can(currentUser, 'checkin.manage')) {
+      throw new ForbiddenException('Bạn không có quyền xem giờ đi làm');
+    }
+    const config = await this.prisma.companyLocationConfig.findFirst({
+      where: { office },
+      select: { workStartTime: true, dutyStartTime: true },
+    });
+    return {
+      office,
+      location_configured: Boolean(config),
+      work_start_time: config?.workStartTime ?? null,
+      duty_start_time: config?.dutyStartTime ?? null,
+    };
+  }
+
+  /**
+   * Đặt giờ đi làm (2026-11-30). Lưu cùng bản ghi vị trí văn phòng nên văn
+   * phòng phải cài vị trí trước. Chỉ áp cho lượt check in SAU khi lưu — lượt
+   * cũ giữ số phút muộn đã tính (giống snapshot vị trí).
+   */
+  async updateWorkTime(
+    dto: UpdateWorkTimeDto,
+    currentUser: AuthenticatedUser,
+    office: Office = DEFAULT_OFFICE,
+  ): Promise<WorkTimeResponseDto> {
+    if (!can(currentUser, 'checkin.manage')) {
+      throw new ForbiddenException('Bạn không có quyền đặt giờ đi làm');
+    }
+    const existing = await this.prisma.companyLocationConfig.findFirst({
+      where: { office },
+    });
+    if (!existing) {
+      throw new BadRequestException(
+        'Văn phòng này chưa cài vị trí Check in — cài vị trí trước rồi mới đặt giờ đi làm',
+      );
+    }
+    const workStartTime = dto.work_start_time || null;
+    const dutyStartTime = dto.duty_start_time || null;
+    await this.prisma.companyLocationConfig.update({
+      where: { id: existing.id },
+      data: {
+        workStartTime,
+        dutyStartTime,
+        updatedById: currentUser.id,
+      },
+    });
+    await this.auditLog.log({
+      accountId: currentUser.id,
+      actionType: 'update',
+      entityType: 'company_location_config',
+      entityId: existing.id,
+      fieldChanged: `work_time_${office}`,
+      oldValue: `chung ${existing.workStartTime ?? 'chưa đặt'}, trực sáng ${existing.dutyStartTime ?? 'như giờ chung'}`,
+      newValue: `chung ${workStartTime ?? 'chưa đặt'}, trực sáng ${dutyStartTime ?? 'như giờ chung'}`,
+    });
+    return {
+      office,
+      location_configured: true,
+      work_start_time: workStartTime,
+      duty_start_time: dutyStartTime,
+    };
   }
 
   /** Vị trí văn phòng mà tài khoản này thuộc về (tài khoản cũ = VP Hà Nội). */
@@ -620,6 +855,29 @@ export class CheckinService {
       newValue: `true (nhân viên bị Reset: ${record.accountId}, lý do: ${reason.trim()})`,
     });
 
+    // Reset → bỏ ô ✓ / ½ phần mềm đã tự chấm cho ngày đó (user yêu cầu 2026-11-30).
+    // Chỉ xoá ô do phần mềm chấm (đúng ghi chú tự động); ô sửa tay giữ nguyên.
+    const removed = await this.prisma.attendanceRecord.deleteMany({
+      where: {
+        accountId: record.accountId,
+        date: record.attendanceDate,
+        OR: [
+          { status: 'present', note: AUTO_ATTENDANCE_NOTE },
+          { status: 'half', note: AUTO_HALF_DAY_NOTE },
+        ],
+      },
+    });
+    if (removed.count > 0) {
+      await this.auditLog.log({
+        accountId: currentUser.id,
+        actionType: 'delete',
+        entityType: 'attendance_record',
+        entityId: record.accountId,
+        fieldChanged: 'checkin_auto',
+        oldValue: `${record.attendanceDate.toISOString().slice(0, 10)}: ô công tự chấm theo Check in`,
+      });
+    }
+
     return { success: true };
   }
 
@@ -650,13 +908,20 @@ export class CheckinService {
       );
     }
 
-    if (record.status === 'valid') {
+    // Đã hợp lệ + đúng giờ → không có gì để duyệt.
+    if (record.status === 'valid' && !record.lateMinutes) {
       return toRecordResponse(record);
     }
 
+    // Duyệt hợp lệ (2026-11-30, user): ngoài vị trí / cần xác minh / đi muộn
+    // đều thành "hợp lệ, đúng giờ" như check in bình thường — bảng phần mềm
+    // hiện ✓ và tick công bảng thủ công. Số phút muộn cũ ghi lại ở Nhật ký.
     const updated = await this.prisma.checkinRecord.update({
       where: { id: recordId },
-      data: { status: 'valid' },
+      data: {
+        status: 'valid',
+        lateMinutes: record.lateMinutes ? 0 : record.lateMinutes,
+      },
     });
 
     await this.auditLog.log({
@@ -665,9 +930,17 @@ export class CheckinService {
       entityType: 'checkin_record',
       entityId: recordId,
       fieldChanged: 'status',
-      oldValue: record.status,
+      oldValue: `${record.status}${record.lateMinutes ? `, muộn ${record.lateMinutes} phút` : ''}`,
       newValue: `valid (Admin xác nhận thủ công, nhân viên: ${record.accountId})`,
     });
+
+    // Admin đã xác nhận có mặt → tick 1 công nếu ô còn trống (ô ½ tự động → 1 công).
+    await this.autoMark(
+      record.accountId,
+      record.attendanceDate,
+      currentUser.id,
+      'present',
+    );
 
     return toRecordResponse(updated);
   }

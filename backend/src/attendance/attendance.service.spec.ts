@@ -15,6 +15,7 @@ describe('AttendanceService', () => {
       deleteMany: jest.Mock;
     };
     attendanceSheet: { findUnique: jest.Mock };
+    checkinRecord: { findMany: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
   };
@@ -50,6 +51,7 @@ describe('AttendanceService', () => {
       attendanceSheet: {
         findUnique: jest.fn().mockResolvedValue({ id: 's1' }),
       },
+      checkinRecord: { findMany: jest.fn().mockResolvedValue([]) },
       // Transaction tương tác (H1): chạy callback với chính mock này làm `tx`.
       $transaction: jest.fn((cb: (tx: unknown) => Promise<unknown>) =>
         cb(prisma),

@@ -369,6 +369,20 @@ export const CAPABILITY_CATALOG: CapabilityEntry[] = [
     defaultRoles: ['manager'],
   },
   {
+    code: 'late_penalty.manage',
+    module: 'attendance',
+    label: 'Phạt đi muộn (xem, đặt mức phạt, miễn phạt)',
+    hint: 'Trang con "Phạt đi muộn" ở Chấm công (mặc định Admin, Quản lý)',
+    defaultRoles: ['manager'],
+  },
+  {
+    code: 'duty.edit',
+    module: 'reports',
+    label: 'Sửa lịch trực',
+    hint: 'Tab Lịch trực ở trang Báo cáo (mặc định Admin, Quản lý, Leader mọi nhóm)',
+    defaultRoles: ['manager', 'leader'],
+  },
+  {
     code: 'penalty.manage',
     requires: ['penalty.view_all'],
     module: 'reports',

@@ -11,6 +11,8 @@ import { DistributionRuleController } from '../distribution/distribution-rule.co
 import { ShuttleController } from '../shuttle/shuttle.controller';
 import { DailyReportsController } from '../daily-reports/daily-reports.controller';
 import { ReportPenaltyController } from '../report-penalty/report-penalty.controller';
+import { DutyRosterController } from '../duty-roster/duty-roster.controller';
+import { LatePenaltyController } from '../late-penalty/late-penalty.controller';
 import { AttendanceController } from '../attendance/attendance.controller';
 import { AttendanceSheetController } from '../attendance/attendance-sheet.controller';
 import { SalesEntryController } from '../sales-entry/sales-entry.controller';
@@ -134,13 +136,21 @@ export const MODULE_REGISTRY: ModuleRegistryEntry[] = [
     code: 'reports',
     label: 'Báo cáo',
     defaultRoles: ['admin', 'manager', 'leader', 'sale', 'sup_leader'],
-    controllers: [DailyReportsController, ReportPenaltyController],
+    controllers: [
+      DailyReportsController,
+      ReportPenaltyController,
+      DutyRosterController,
+    ],
   },
   {
     code: 'attendance',
     label: 'Chấm công',
     defaultRoles: ['admin', 'manager', 'leader', 'mkt', 'sale', 'sup_leader'],
-    controllers: [AttendanceController, AttendanceSheetController],
+    controllers: [
+      AttendanceController,
+      AttendanceSheetController,
+      LatePenaltyController,
+    ],
   },
   {
     code: 'sales-entry',

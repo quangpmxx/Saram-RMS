@@ -133,7 +133,7 @@ export function LeaveRequestClient({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function handleDelete(request: LeaveRequest) {
-    const question = `Xoá đơn xin nghỉ phép của ${request.account.full_name} (${formatDateOnly(request.start_date)} — ${formatDateOnly(request.end_date)})? Xoá rồi không khôi phục được.`;
+    const question = `Xoá đơn xin nghỉ phép của ${request.account.full_name} (${formatDateOnly(request.start_date)} — ${formatDateOnly(request.end_date)})?${request.status === "approved" ? " Các ô NP/N đã chấm theo đơn sẽ bị huỷ và trả lại ngày phép." : ""} Xoá rồi không khôi phục được.`;
     if (!window.confirm(question)) return;
     setDeletingId(request.id);
     try {

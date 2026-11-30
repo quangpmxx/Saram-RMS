@@ -162,10 +162,35 @@ export class AttendanceService {
     query: ListAttendanceQueryDto,
     currentUser: AuthenticatedUser,
   ): Promise<AttendanceGridDto> {
-    const { employees, days, records } = await this.fetchGridData(
+    const { employees, days, records, released } = await this.fetchGridData(
       query,
       currentUser,
     );
+
+    // Bảng "Chấm công phần mềm" (2026-11-30): lượt Check in GPS còn hiệu lực
+    // trong tháng, cùng phạm vi nhân viên + cùng quy tắc ẩn như công thủ công.
+    const checkins =
+      employees.length === 0 || !released
+        ? []
+        : await this.prisma.checkinRecord.findMany({
+            where: {
+              accountId: { in: employees.map((e) => e.id) },
+              isVoided: false,
+              attendanceDate: {
+                gte: dateOnlyToUtcMidnight(days[0].date),
+                lte: dateOnlyToUtcMidnight(days[days.length - 1].date),
+              },
+            },
+            select: {
+              accountId: true,
+              attendanceDate: true,
+              checkedInAt: true,
+              status: true,
+              lateMinutes: true,
+              distanceFromCompany: true,
+              note: true,
+            },
+          });
 
     return {
       year: query.year,
@@ -194,6 +219,15 @@ export class AttendanceService {
         status: r.status,
         note: r.note,
         updated_at: r.updatedAt.toISOString(),
+      })),
+      checkins: checkins.map((c) => ({
+        account_id: c.accountId,
+        date: toDateOnly(c.attendanceDate),
+        checked_in_at: c.checkedInAt.toISOString(),
+        status: c.status,
+        late_minutes: c.lateMinutes,
+        distance_meters: Math.round(c.distanceFromCompany),
+        note: c.note,
       })),
       can_edit: can(currentUser, 'attendance.edit'),
     };
@@ -611,7 +645,7 @@ export class AttendanceService {
             },
           });
 
-    return { employees, days, records };
+    return { employees, days, records, released };
   }
 
   /** Mục 3, yêu cầu người dùng: Sale/MKT chỉ xem chính mình; Leader chỉ nhóm mình; Admin/Quản lý toàn bộ. */

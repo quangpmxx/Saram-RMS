@@ -44,6 +44,7 @@ import { useToast } from "@/lib/toast-context";
 import { SortableTh, sortRows, type SortState } from "@/components/ui/sortable-th";
 import { CheckPenaltyPanel } from "./check-penalty-panel";
 import { CareProgressPanel } from "./care-progress-panel";
+import { DutyRosterPanel } from "./duty-roster-panel";
 import { CARE_PROGRESS_ROLES } from "@/components/care-progress/care-progress-block";
 
 type MetricKey = keyof DailyReportTotals;
@@ -261,7 +262,7 @@ export function ReportsClient({
    * tại." — thêm 1 tab bên cạnh nội dung Báo cáo hằng ngày hiện có, y hệt
    * cách tab "Check in GPS" đã làm trong module Chấm công.
    */
-  const [activeTab, setActiveTab] = useState<"daily" | "penalty" | "care">(initialTab ?? "daily");
+  const [activeTab, setActiveTab] = useState<"daily" | "penalty" | "care" | "duty">(initialTab ?? "daily");
 
   const [dateRange, setDateRange] = useState<DateRangeValue>({
     preset: "today",
@@ -425,7 +426,19 @@ export function ReportsClient({
             Tiến độ chăm sóc
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setActiveTab("duty")}
+          className={cn(
+            "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+            activeTab === "duty" ? "bg-brand-600 text-white" : "bg-white text-slate-600 hover:bg-slate-100",
+          )}
+        >
+          Lịch trực
+        </button>
       </div>
+
+      {activeTab === "duty" && <DutyRosterPanel />}
 
       {activeTab === "care" && (
         <CareProgressPanel

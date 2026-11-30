@@ -751,7 +751,20 @@ export interface AttendanceGrid {
   days: AttendanceDay[];
   employees: AttendanceEmployee[];
   records: AttendanceCell[];
+  /** Lượt Check in GPS trong tháng — bảng "Chấm công phần mềm" (2026-11-30). */
+  checkins: AttendanceCheckinCell[];
   can_edit: boolean;
+}
+
+export interface AttendanceCheckinCell {
+  account_id: string;
+  date: string;
+  checked_in_at: string;
+  status: "valid" | "outside_company" | "needs_verification";
+  /** 0 = đúng giờ, null = văn phòng chưa đặt giờ đi làm. */
+  late_minutes: number | null;
+  distance_meters: number;
+  note: string | null;
 }
 
 export interface AttendanceUpsertCell {
@@ -791,6 +804,8 @@ export interface CheckinRecord {
   allowed_radius_meters: number;
   distance_from_company_meters: number;
   status: CheckinRecordStatus;
+  /** Phút đi muộn (0 = đúng giờ, null = chưa đặt giờ đi làm) — 2026-11-30. */
+  late_minutes?: number | null;
   ip_address: string | null;
   user_agent: string | null;
   device: string | null;
@@ -975,6 +990,7 @@ export interface LeaveRequest {
   days_count: number;
   reason: string;
   handover_to: string | null;
+  use_leave: boolean;
   status: LeaveRequestStatus;
   leader_decision_by: LeaveRequestPerson | null;
   leader_decision_at: string | null;

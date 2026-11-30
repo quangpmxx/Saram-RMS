@@ -49,6 +49,9 @@ function dateOnlyToUtcMidnight(dateOnly: string): Date {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/** Ghi chú ô chấm công do duyệt đơn nghỉ — dùng để nhận ra ô cần huỷ khi xoá đơn. */
+const LEAVE_ATTENDANCE_NOTE = 'Theo đơn nghỉ phép đã duyệt';
+
 @Injectable()
 export class LeaveRequestsService {
   private readonly logger = new Logger(LeaveRequestsService.name);
@@ -89,6 +92,12 @@ export class LeaveRequestsService {
     if (!account) {
       throw new NotFoundException('Không tìm thấy tài khoản');
     }
+    const useLeave = dto.use_leave === true;
+    if (useLeave && (account.remainingLeaveDays ?? 0) <= 0) {
+      throw new BadRequestException(
+        'Bạn đã hết ngày phép — không tick "Dùng phép" được',
+      );
+    }
 
     // Người duyệt bước Leader: Leader ghi trên nhóm; nhóm chưa ghi Leader thì
     // mọi tài khoản vai trò Leader đang hoạt động trong nhóm (trừ chính người
@@ -107,6 +116,7 @@ export class LeaveRequestsService {
         daysCount,
         reason: dto.reason.trim(),
         handoverTo: dto.handover_to.trim(),
+        useLeave,
         status,
       },
       include: LEAVE_REQUEST_INCLUDE,
@@ -117,7 +127,7 @@ export class LeaveRequestsService {
       actionType: 'create',
       entityType: 'leave_request',
       entityId: created.id,
-      newValue: `${dto.start_date} -> ${dto.end_date} (${daysCount} ngày)`,
+      newValue: `${dto.start_date} -> ${dto.end_date} (${daysCount} ngày, ${useLeave ? 'dùng phép' : 'nghỉ thường'})`,
     });
 
     if (hasLeader) {
@@ -313,10 +323,44 @@ export class LeaveRequestsService {
       throw new NotFoundException('Không tìm thấy đơn xin nghỉ phép');
     }
 
-    await this.prisma.$transaction([
-      this.prisma.notification.deleteMany({ where: { leaveRequestId: id } }),
-      this.prisma.leaveRequest.delete({ where: { id } }),
-    ]);
+    // Xoá đơn đã duyệt → huỷ các ô chấm công còn ghi "theo đơn" trong khoảng
+    // ngày của đơn (ô đã sửa tay giữ nguyên) và trả lại ngày phép cho ô NP
+    // (user 2026-11-30).
+    let clearedDays = 0;
+    let refundedDays = 0;
+    await this.prisma.$transaction(async (tx) => {
+      if (request.status === 'approved') {
+        await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${request.accountId}::uuid FOR UPDATE`;
+        const where = {
+          accountId: request.accountId,
+          date: { gte: request.startDate, lte: request.endDate },
+          note: LEAVE_ATTENDANCE_NOTE,
+        };
+        const cells = await tx.attendanceRecord.findMany({
+          where,
+          select: { status: true },
+        });
+        refundedDays = cells.filter((c) => c.status === 'paid_leave').length;
+        clearedDays = cells.length;
+        if (clearedDays > 0) {
+          await tx.attendanceRecord.deleteMany({ where });
+        }
+        if (refundedDays > 0) {
+          const acc = await tx.account.findUnique({
+            where: { id: request.accountId },
+            select: { remainingLeaveDays: true },
+          });
+          await tx.account.update({
+            where: { id: request.accountId },
+            data: {
+              remainingLeaveDays: (acc?.remainingLeaveDays ?? 0) + refundedDays,
+            },
+          });
+        }
+      }
+      await tx.notification.deleteMany({ where: { leaveRequestId: id } });
+      await tx.leaveRequest.delete({ where: { id } });
+    });
 
     const day = (d: Date) => d.toISOString().slice(0, 10);
     await this.auditLog.log({
@@ -325,6 +369,10 @@ export class LeaveRequestsService {
       entityType: 'leave_request',
       entityId: id,
       oldValue: `${request.account.fullName}: ${day(request.startDate)} -> ${day(request.endDate)} (${request.daysCount} ngày, ${request.status})`,
+      newValue:
+        clearedDays > 0
+          ? `Huỷ ${clearedDays} ô chấm công theo đơn, trả lại ${refundedDays} ngày phép`
+          : undefined,
     });
   }
 
@@ -448,12 +496,19 @@ export class LeaveRequestsService {
    * - Còn phép → NP (trừ 1 ngày phép, giống tick tay); hết phép → N (nghỉ
    *   không phép) — khớp quy tắc "hết phép không tick được NP" ở bulkSave().
    * - Bỏ qua nhân viên Admin đã tắt "Chấm công" (không có dòng trên bảng).
+   * - Đơn KHÔNG tick "Dùng phép" (2026-11-30) → mọi ngày chấm N; ô đang là NP
+   *   đổi thành N và hoàn lại 1 ngày phép (giống bỏ NP tay).
    * Khoá hàng tài khoản (FOR UPDATE) như bulkSave() để không lệch số phép
    * khi có người đang lưu bảng chấm công cùng lúc.
    */
   private async applyApprovedLeaveToAttendance(
     tx: Prisma.TransactionClient,
-    request: { accountId: string; startDate: Date; endDate: Date },
+    request: {
+      accountId: string;
+      startDate: Date;
+      endDate: Date;
+      useLeave: boolean;
+    },
     actorId: string,
   ): Promise<LeaveAttendanceChanges | null> {
     await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${request.accountId}::uuid FOR UPDATE`;
@@ -486,30 +541,33 @@ export class LeaveRequestsService {
     let unpaidDays = 0;
     for (const day of days) {
       const current = statusByDay.get(day.getTime());
-      if (current === 'paid_leave') {
-        npDays += 1;
-        continue;
-      }
-      const status = balance > 0 ? 'paid_leave' : 'unpaid_leave';
-      if (status === 'paid_leave') {
-        balance -= 1;
-        npDays += 1;
+      let status: 'paid_leave' | 'unpaid_leave';
+      if (request.useLeave) {
+        if (current === 'paid_leave') {
+          npDays += 1;
+          continue;
+        }
+        status = balance > 0 ? 'paid_leave' : 'unpaid_leave';
+        if (status === 'paid_leave') balance -= 1;
       } else {
-        unpaidDays += 1;
+        status = 'unpaid_leave';
+        if (current === 'paid_leave') balance += 1;
       }
+      if (status === 'paid_leave') npDays += 1;
+      else unpaidDays += 1;
       await tx.attendanceRecord.upsert({
         where: { accountId_date: { accountId: request.accountId, date: day } },
         create: {
           accountId: request.accountId,
           date: day,
           status,
-          note: 'Theo đơn nghỉ phép đã duyệt',
+          note: LEAVE_ATTENDANCE_NOTE,
           createdById: actorId,
           updatedById: actorId,
         },
         update: {
           status,
-          note: 'Theo đơn nghỉ phép đã duyệt',
+          note: LEAVE_ATTENDANCE_NOTE,
           updatedById: actorId,
         },
       });

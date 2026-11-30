@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsDateString,
   IsOptional,
   IsString,
@@ -33,4 +34,9 @@ export class CreateLeaveRequestDto {
   @MinLength(1)
   @MaxLength(255)
   handover_to: string;
+
+  /** Tick "Dùng phép" (2026-11-30) — chỉ tick được khi còn phép; không tick = nghỉ thường. */
+  @IsOptional()
+  @IsBoolean()
+  use_leave?: boolean;
 }

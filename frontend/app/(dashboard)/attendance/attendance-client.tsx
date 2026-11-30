@@ -5,7 +5,7 @@ import { useRememberedFilters } from "@/lib/remembered-filters";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Download, Pencil, StickyNote } from "lucide-react";
+import { Clock, Download, Pencil, StickyNote } from "lucide-react";
 import { PayslipButton } from "@/components/payroll/payslip-button";
 import { ApiError, clientApi } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
@@ -17,6 +17,7 @@ import {
   type Account,
   type AccountRole,
   type AttendanceBulkSavePayload,
+  type AttendanceCheckinCell,
   type AttendanceGrid,
   type AttendanceStatus,
   type LeaveRequest,
@@ -35,6 +36,8 @@ import { useToast } from "@/lib/toast-context";
 import { CheckinManagementPanel } from "./checkin-management-panel";
 import { AttendanceSheetManager, MyAttendanceSheet } from "./attendance-sheet";
 import { LeaveRequestClient } from "../requests/leave-request-client";
+import { WorkTimeModal } from "./work-time-modal";
+import { LatePenaltyPanel } from "./late-penalty-panel";
 
 /**
  * Dự án phụ — nâng cấp toàn diện (2026-07-14, ngoài phạm vi Design Freeze
@@ -98,6 +101,81 @@ const STATUS_META: Record<AttendanceStatus, { symbol: string; label: string; bg:
   holiday: { symbol: "L", label: "Nghỉ lễ", bg: "bg-purple-100", text: "text-purple-700" },
   compensatory_leave: { symbol: "B", label: "Nghỉ bù", bg: "bg-indigo-100", text: "text-indigo-700" },
 };
+
+/**
+ * Bảng "Chấm công phần mềm" (2026-11-30): ô lấy từ lượt Check in GPS. Chỉ
+ * "hợp lệ + đúng giờ" mới là ✓ (= 1 công, đã tự tick sang bảng thủ công);
+ * còn lại hiện ký hiệu + ghi chú để người chấm công xem xét.
+ */
+function checkinCellMeta(c: AttendanceCheckinCell): { symbol: string; label: string; bg: string; text: string; ok: boolean } {
+  if (c.status === "outside_company") {
+    return { symbol: "NV", label: "Ngoài vị trí", bg: "bg-orange-100", text: "text-orange-700", ok: false };
+  }
+  if (c.status === "needs_verification") {
+    return { symbol: "?", label: "Cần xác minh", bg: "bg-red-100", text: "text-red-700", ok: false };
+  }
+  if (c.late_minutes) {
+    return { symbol: `M${c.late_minutes}`, label: c.late_minutes >= 60 ? `Đi muộn ${c.late_minutes} phút — nghỉ nửa buổi (½ công)` : `Đi muộn ${c.late_minutes} phút — phạt tiền`, bg: "bg-amber-100", text: "text-amber-700", ok: false };
+  }
+  return { symbol: "✓", label: "Hợp lệ, đúng giờ", bg: "bg-emerald-100", text: "text-emerald-700", ok: true };
+}
+
+const SOFTWARE_LEGEND = [
+  { symbol: "✓", label: "Hợp lệ, đúng giờ (đã tick 1 công)", bg: "bg-emerald-100", text: "text-emerald-700" },
+  { symbol: "M", label: "Đi muộn (M15 = muộn 15 phút)", bg: "bg-amber-100", text: "text-amber-700" },
+  { symbol: "NV", label: "Ngoài vị trí", bg: "bg-orange-100", text: "text-orange-700" },
+  { symbol: "?", label: "Cần xác minh", bg: "bg-red-100", text: "text-red-700" },
+];
+
+/** Khớp AUTO_ATTENDANCE_NOTE ở backend checkin.service.ts. */
+const AUTO_CHECKIN_NOTE = "Tự chấm theo Check in GPS";
+/** Khớp AUTO_HALF_DAY_NOTE ở backend checkin.service.ts. */
+const AUTO_HALF_DAY_NOTE = "Đi muộn từ 1 tiếng — nghỉ nửa buổi";
+/** Ô do phần mềm tự chấm (theo Check in GPS) — nền vàng nhạt; chấm tay nền trắng (user 2026-11-30). */
+function isAutoCell(note: string | null | undefined): boolean {
+  return note === AUTO_CHECKIN_NOTE || note === AUTO_HALF_DAY_NOTE;
+}
+
+function formatCheckinTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+}
+
+function SoftwareCell({ checkin, isSunday }: { checkin: AttendanceCheckinCell | undefined; isSunday: boolean }) {
+  if (!checkin) {
+    return (
+      <div
+        className={cn(
+          "h-9 w-12 border-r border-b border-slate-200",
+          isSunday ? "bg-red-50/60 group-hover:bg-sky-100/70" : "bg-white group-hover:bg-sky-50",
+        )}
+      />
+    );
+  }
+  const meta = checkinCellMeta(checkin);
+  const lines = [
+    `Check in lúc ${formatCheckinTime(checkin.checked_in_at)}`,
+    meta.label,
+    `Cách văn phòng ${checkin.distance_meters}m`,
+    checkin.late_minutes === null ? "Văn phòng chưa đặt giờ đi làm" : null,
+    !meta.ok && !(checkin.status === "valid" && (checkin.late_minutes ?? 0) >= 60) ? "Chưa tick công ở bảng thủ công — cần xem xét" : null,
+    checkin.note ? `Ghi chú: ${checkin.note}` : null,
+  ].filter(Boolean);
+  return (
+    <div
+      title={lines.join("\n")}
+      className={cn(
+        "relative flex h-9 w-12 cursor-help items-center justify-center border-r border-b border-slate-200 text-[11px] font-bold group-hover:brightness-95",
+        meta.bg,
+        meta.text,
+      )}
+    >
+      {meta.symbol}
+      {(!meta.ok || checkin.note) && (
+        <span className="absolute top-0 right-0 h-0 w-0 border-t-[7px] border-l-[7px] border-t-red-500 border-l-transparent" />
+      )}
+    </div>
+  );
+}
 
 const WORK_UNITS: Record<AttendanceStatus, number> = {
   present: 1,
@@ -416,7 +494,11 @@ function AttendanceCellButton({
       onContextMenu={handleContextMenu}
       className={cn(
         "relative flex h-9 w-12 items-center justify-center border-r border-b border-slate-200 text-[11px] font-bold transition-colors",
-        meta ? `${meta.bg} ${meta.text}` : isSunday ? "bg-red-50/60 hover:bg-red-100/70" : "bg-white hover:bg-slate-50",
+        meta
+          ? `${isAutoCell(cell?.note) ? "bg-yellow-50" : "bg-white"} ${meta.text} group-hover:brightness-95`
+          : isSunday
+            ? "bg-red-50/60 group-hover:bg-sky-100/70 hover:bg-red-100/70"
+            : "bg-white group-hover:bg-sky-50 hover:bg-slate-50",
         canEdit ? "cursor-pointer" : "cursor-default",
       )}
     >
@@ -424,7 +506,9 @@ function AttendanceCellButton({
       {/* Tam giác báo hiệu ô có ghi chú, giống Google Sheets/Excel — chỉ hover
           đúng góc này mới hiện tooltip nội dung ghi chú (yêu cầu trực tiếp
           người dùng, 2026-07-15: bỏ tooltip hiện trên toàn ô). */}
-      {cell?.note && (
+      {/* Ô ✓ tự chấm theo GPS không hiện tam giác ghi chú (user 2026-11-30: rối mắt) —
+          ghi chú vẫn lưu để Reset check in nhận ra ô do phần mềm tick. Ô ½ tự chấm (muộn từ 1 tiếng) vẫn hiện để biết. */}
+      {cell?.note && cell.note !== AUTO_CHECKIN_NOTE && (
         <span
           title={cell.note}
           className="absolute top-0 right-0 h-0 w-0 border-t-[7px] border-l-[7px] border-t-red-500 border-l-transparent"
@@ -496,11 +580,13 @@ export function AttendanceClient({
   // với Leader/MKT/Sale (kể cả deep-link ?tab=checkin cũng không mở được).
   // Backend (quyền checkin.manage) là lớp chặn thật, đây chỉ là UI.
   const canViewCheckin = useCan()("checkin.manage");
+  // Trang con "Phạt đi muộn" (2026-11-30): mặc định Admin, Quản lý.
+  const canViewPenalty = useCan()("late_penalty.manage");
   // Bảng công tháng (2026-11-14): người chỉ xem được công của mình không thấy bảng
   // chấm công hằng ngày — chỉ thấy bảng công tháng được gửi để xác nhận.
   const selfOnly = !canFilterByAccount;
   const canSendSheets = initialGrid.can_edit;
-  const [activeTab, setActiveTab] = useState<"manual" | "checkin" | "requests" | "sheet" | "sheets">(() => {
+  const [activeTab, setActiveTab] = useState<"manual" | "checkin" | "requests" | "sheet" | "sheets" | "penalty">(() => {
     const tab = searchParams.get("tab");
     if (tab === "checkin") return canViewCheckin ? "checkin" : "manual";
     if (tab === "requests") return "requests";
@@ -526,6 +612,9 @@ export function AttendanceClient({
   const [teamId, setTeamId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [includeInactive, setIncludeInactive] = useState(false);
+  // Bảng "Chấm công phần mềm" (2026-11-30): cùng hàng/cột, ô lấy từ Check in GPS, chỉ xem.
+  const [softwareView, setSoftwareView] = useState(false);
+  const [showWorkTime, setShowWorkTime] = useState(false);
   const [zoomLevel, setZoomLevel] = useState<(typeof ZOOM_LEVELS)[number]>(100);
   const [grid, setGrid] = useState(initialGrid);
   const [loading, setLoading] = useState(false);
@@ -934,7 +1023,7 @@ export function AttendanceClient({
   }
 
   function openColumnMenu(event: React.MouseEvent, date: string) {
-    if (!grid.can_edit) return;
+    if (!grid.can_edit || softwareView) return;
     setMenu({
       anchorRect: (event.currentTarget as HTMLElement).getBoundingClientRect(),
       accountId: null,
@@ -1091,6 +1180,21 @@ export function AttendanceClient({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [grid.can_edit]);
 
+  const checkinByKey = useMemo(() => {
+    const map = new Map<string, AttendanceCheckinCell>();
+    for (const c of grid.checkins ?? []) map.set(cellKey(c.account_id, c.date), c);
+    return map;
+  }, [grid.checkins]);
+
+  /** Tổng công bảng phần mềm = số lượt check in hợp lệ + đúng giờ. */
+  const softwareTotalByEmployee = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const c of grid.checkins ?? []) {
+      if (checkinCellMeta(c).ok) totals.set(c.account_id, (totals.get(c.account_id) ?? 0) + 1);
+    }
+    return totals;
+  }, [grid.checkins]);
+
   const totalByEmployee = useMemo(() => {
     const totals = new Map<string, number>();
     for (const employee of grid.employees) {
@@ -1218,6 +1322,18 @@ export function AttendanceClient({
         >
           Đơn xin nghỉ phép
         </button>
+        {canViewPenalty && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("penalty")}
+            className={cn(
+              "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+              activeTab === "penalty" ? "bg-brand-600 text-white" : "bg-white text-slate-600 hover:bg-slate-100",
+            )}
+          >
+            Phạt đi muộn
+          </button>
+        )}
         <PayslipButton />
       </div>
 
@@ -1257,6 +1373,10 @@ export function AttendanceClient({
             office={showOfficeTabs ? office : undefined}
           />
         </div>
+      )}
+
+      {activeTab === "penalty" && canViewPenalty && (
+        <LatePenaltyPanel key={office} office={showOfficeTabs ? office : undefined} />
       )}
 
       {activeTab === "sheet" && <MyAttendanceSheet />}
@@ -1342,6 +1462,16 @@ export function AttendanceClient({
             />
             Hiện tài khoản đã nghỉ việc
           </label>
+          <label className="flex items-center gap-1.5 pb-1 text-xs text-slate-600">
+            <Checkbox checked={softwareView} onChange={(e) => setSoftwareView(e.target.checked)} />
+            Chấm công phần mềm
+          </label>
+          {canViewCheckin && (
+            <Button type="button" size="xs" className="mb-0.5" onClick={() => setShowWorkTime(true)}>
+              <Clock className="h-3.5 w-3.5" strokeWidth={2} />
+              Giờ đi làm
+            </Button>
+          )}
 
           <div className="ml-auto flex items-start gap-2">
             {/* Yêu cầu trực tiếp người dùng (2026-07-15): "Tháng hiện tại"
@@ -1480,10 +1610,10 @@ export function AttendanceClient({
               </thead>
               <tbody>
                 {grid.employees.map((employee, index) => (
-                  <tr key={employee.account_id} className="even:bg-slate-50/40">
+                  <tr key={employee.account_id} className="group even:bg-slate-50/40">
                     <td
                       className={cn(
-                        "sticky border-r border-b border-slate-200 bg-white bg-clip-padding text-center text-slate-500",
+                        "sticky border-r border-b border-slate-200 bg-white bg-clip-padding text-center text-slate-500 group-hover:bg-sky-50",
                         Z_BODY_STICKY,
                       )}
                       style={{ left: STT_COL_LEFT, width: STT_COL_WIDTH }}
@@ -1492,7 +1622,7 @@ export function AttendanceClient({
                     </td>
                     <td
                       className={cn(
-                        "sticky cursor-pointer truncate border-r border-b border-slate-200 bg-white bg-clip-padding px-2 py-2 font-medium text-slate-800 hover:text-brand-700",
+                        "sticky cursor-pointer truncate border-r border-b border-slate-200 bg-white bg-clip-padding px-2 py-2 font-medium text-slate-800 group-hover:bg-sky-50 hover:text-brand-700",
                         Z_BODY_STICKY,
                       )}
                       style={{ left: NAME_COL_LEFT, width: NAME_COL_WIDTH }}
@@ -1508,7 +1638,7 @@ export function AttendanceClient({
                     </td>
                     <td
                       className={cn(
-                        "sticky border-b border-slate-200 bg-white bg-clip-padding px-1.5 py-1 text-center text-slate-500",
+                        "sticky border-b border-slate-200 bg-white bg-clip-padding px-1.5 py-1 text-center text-slate-500 group-hover:bg-sky-50",
                         Z_BODY_STICKY,
                         STICKY_EDGE_SHADOW,
                       )}
@@ -1551,6 +1681,12 @@ export function AttendanceClient({
                     </td>
                     {grid.days.map((day) => (
                       <td key={day.date} className="p-0">
+                        {softwareView ? (
+                          <SoftwareCell
+                            checkin={checkinByKey.get(cellKey(employee.account_id, day.date))}
+                            isSunday={day.is_sunday}
+                          />
+                        ) : (
                         <AttendanceCellButton
                           cell={effectiveCell(employee.account_id, day.date)}
                           isSunday={day.is_sunday}
@@ -1565,15 +1701,18 @@ export function AttendanceClient({
                             commitUndo();
                           }}
                         />
+                        )}
                       </td>
                     ))}
                     <td
                       className={cn(
-                        "sticky right-0 border-b border-slate-200 bg-white bg-clip-padding text-center font-semibold text-slate-800",
+                        "sticky right-0 border-b border-slate-200 bg-white bg-clip-padding text-center font-semibold text-slate-800 group-hover:bg-sky-50",
                         Z_BODY_STICKY,
                       )}
                     >
-                      {totalByEmployee.get(employee.account_id)}
+                      {softwareView
+                        ? (softwareTotalByEmployee.get(employee.account_id) ?? 0)
+                        : totalByEmployee.get(employee.account_id)}
                     </td>
                   </tr>
                 ))}
@@ -1592,22 +1731,44 @@ export function AttendanceClient({
       </div>
 
       <div ref={legendRef} className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-        {STATUS_ORDER.map((status) => {
+        {softwareView && (
+          <>
+            <span className="font-semibold text-brand-700">Đang xem chấm công phần mềm (chỉ xem):</span>
+            {SOFTWARE_LEGEND.map((item) => (
+              <span key={item.symbol} className="flex items-center gap-1.5">
+                <span className={cn("flex h-5 min-w-5 items-center justify-center rounded px-0.5 text-[10px] font-bold", item.bg, item.text)}>
+                  {item.symbol}
+                </span>
+                {item.label}
+              </span>
+            ))}
+            <span>· Di chuột vào ô để xem giờ check in và ghi chú</span>
+          </>
+        )}
+        {!softwareView && STATUS_ORDER.map((status) => {
           const meta = STATUS_META[status];
           return (
             <span key={status} className="flex items-center gap-1.5">
-              <span className={cn("flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold", meta.bg, meta.text)}>
+              <span className={cn("flex h-5 w-5 items-center justify-center rounded border border-slate-200 bg-white text-[10px] font-bold", meta.text)}>
                 {meta.symbol}
               </span>
               {meta.label}
             </span>
           );
         })}
+        {!softwareView && (
+          <span className="flex items-center gap-1.5">
+            <span className="flex h-5 w-5 items-center justify-center rounded bg-yellow-50 text-[10px] font-bold text-emerald-700">✓</span>
+            Phần mềm tự chấm (theo Check in GPS)
+          </span>
+        )}
         <span className="flex items-center gap-1.5">
           <span className="flex h-5 w-5 items-center justify-center rounded bg-red-100 text-[10px] font-bold text-red-700">CN</span>
           Chủ nhật
         </span>
       </div>
+
+      {showWorkTime && <WorkTimeModal office={office} onClose={() => setShowWorkTime(false)} />}
 
       {menu && (
         <StatusMenu

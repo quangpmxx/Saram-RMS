@@ -18,10 +18,13 @@ export function LeaveRequestPaper({
   dateRangeSlot,
   reasonSlot,
   handoverSlot,
+  useLeaveSlot,
   signatureDate,
   leaderBlock,
   adminBlock,
 }: {
+  /** Ô tick "Dùng phép" (2026-11-30). */
+  useLeaveSlot: ReactNode;
   recipientSlot: ReactNode;
   fullName: string;
   position: string;
@@ -80,6 +83,7 @@ export function LeaveRequestPaper({
             <p>• Lý do nghỉ:</p>
             <div className="mt-1">{reasonSlot}</div>
           </div>
+          <div>{useLeaveSlot}</div>
         </div>
 
         <p className="mt-1">Tôi cam kết:</p>

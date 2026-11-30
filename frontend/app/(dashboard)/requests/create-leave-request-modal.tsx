@@ -44,6 +44,9 @@ export function CreateLeaveRequestModal({
   const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
   const [handoverTo, setHandoverTo] = useState("");
+  const [useLeave, setUseLeave] = useState(false);
+  const remainingLeave = currentUser.remaining_leave_days ?? 0;
+  const canUseLeave = remainingLeave > 0;
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -78,6 +81,7 @@ export function CreateLeaveRequestModal({
           end_date: endDate,
           reason: reason.trim(),
           handover_to: handoverTo.trim(),
+          use_leave: canUseLeave && useLeave,
         }),
       });
       await onCreated();
@@ -154,6 +158,23 @@ export function CreateLeaveRequestModal({
             required
             className={inlineInputClass}
           />
+        }
+        useLeaveSlot={
+          <label className={`inline-flex items-center gap-2 ${canUseLeave ? "cursor-pointer" : "cursor-not-allowed"}`}>
+            <input
+              type="checkbox"
+              checked={canUseLeave && useLeave}
+              disabled={!canUseLeave}
+              onChange={(event) => setUseLeave(event.target.checked)}
+              className="h-4 w-4"
+            />
+            <span className={canUseLeave ? "text-slate-900" : "text-slate-400"}>
+              Dùng phép{" "}
+              <span className="text-xs text-slate-500">
+                {canUseLeave ? `(còn ${remainingLeave} ngày)` : "(đã hết phép)"}
+              </span>
+            </span>
+          </label>
         }
         leaderBlock={<p className="text-xs text-slate-400 italic">Chờ gửi đơn</p>}
         adminBlock={<p className="text-xs text-slate-400 italic">Chờ gửi đơn</p>}

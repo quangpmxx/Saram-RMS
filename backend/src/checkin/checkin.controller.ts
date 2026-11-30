@@ -16,6 +16,7 @@ import type { Request } from 'express';
 import { CheckinService } from './checkin.service';
 import { CreateCheckinDto } from './dto/create-checkin.dto';
 import { UpdateCompanyLocationDto } from './dto/update-company-location.dto';
+import { UpdateWorkTimeDto } from './dto/update-work-time.dto';
 import {
   ListCheckinQueryDto,
   OfficeQueryDto,
@@ -86,6 +87,24 @@ export class CheckinController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.checkinService.updateCompanyLocation(dto, user, query.office);
+  }
+
+  /** Giờ đi làm theo văn phòng (2026-11-30) — để phát hiện đi muộn. */
+  @Get('work-time')
+  getWorkTime(
+    @Query() query: OfficeQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.checkinService.getWorkTime(user, query.office);
+  }
+
+  @Put('work-time')
+  updateWorkTime(
+    @Query() query: OfficeQueryDto,
+    @Body() dto: UpdateWorkTimeDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.checkinService.updateWorkTime(dto, user, query.office);
   }
 
   /** Mục 8, yêu cầu người dùng: "Admin được Reset bản ghi Check in... Bắt buộc nhập lý do." */

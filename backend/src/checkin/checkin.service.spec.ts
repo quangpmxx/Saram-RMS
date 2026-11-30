@@ -24,6 +24,8 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       update: jest.Mock;
       create: jest.Mock;
     };
+    attendanceRecord: { createMany: jest.Mock; deleteMany: jest.Mock };
+    dutyRoster: { findUnique: jest.Mock };
   };
   let auditLog: { log: jest.Mock };
 
@@ -85,6 +87,11 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
         update: jest.fn(),
         create: jest.fn(),
       },
+      attendanceRecord: {
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      dutyRoster: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     auditLog = { log: jest.fn().mockResolvedValue(undefined) };
 
@@ -135,6 +142,156 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
     expect(result.operating_system).toBe('Windows');
     expect(result.browser).toBe('Chrome 126.0.0.0');
     expect(result.user_agent).toBe(CHROME_WINDOWS_UA);
+  });
+
+  describe('Chấm công phần mềm (2026-11-30)', () => {
+    const echoCreate = () =>
+      prisma.checkinRecord.create.mockImplementation(({ data }) =>
+        Promise.resolve({ id: 'rec-a', ...data, createdAt: NOW }),
+      );
+    const checkinNow = (dto = createDto()) =>
+      service.checkin(dto, sale, '1.1.1.1', CHROME_WINDOWS_UA);
+
+    it('hợp lệ + đúng giờ -> tự tick 1 công vào bảng thủ công (không ghi đè ô có sẵn)', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+      prisma.companyLocationConfig.findFirst.mockResolvedValue({
+        ...COMPANY_LOCATION,
+        workStartTime: '10:00',
+      });
+
+      const result = await checkinNow();
+
+      expect(result.late_minutes).toBe(0);
+      expect(prisma.attendanceRecord.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            accountId: 'sale-1',
+            date: TODAY_UTC_MIDNIGHT,
+            status: 'present',
+          }),
+        ],
+        skipDuplicates: true,
+      });
+    });
+
+    it('muộn dưới 1 tiếng -> ghi số phút muộn, KHÔNG tick công (phạt tiền)', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+      // Check in 10:00 giờ VN, giờ đi làm 09:30 -> muộn 30 phút.
+      prisma.companyLocationConfig.findFirst.mockResolvedValue({
+        ...COMPANY_LOCATION,
+        workStartTime: '09:30',
+      });
+
+      const result = await checkinNow();
+
+      expect(result.late_minutes).toBe(30);
+      expect(prisma.attendanceRecord.createMany).not.toHaveBeenCalled();
+    });
+
+    it('muộn từ 1 tiếng (trong bán kính) -> tự chấm ½ công (nghỉ nửa buổi)', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+      // Check in 10:00 giờ VN, giờ đi làm 08:00 -> muộn 120 phút.
+      prisma.companyLocationConfig.findFirst.mockResolvedValue({
+        ...COMPANY_LOCATION,
+        workStartTime: '08:00',
+        dutyStartTime: '10:00',
+      });
+
+      const result = await checkinNow();
+
+      expect(result.late_minutes).toBe(120);
+      expect(prisma.attendanceRecord.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            status: 'half',
+            note: 'Đi muộn từ 1 tiếng — nghỉ nửa buổi',
+          }),
+        ],
+        skipDuplicates: true,
+      });
+    });
+
+    // NOW = Thứ 4 15/07/2026 → tuần bắt đầu Thứ 2 13/07, ô "3_morning".
+    const WEEK_MONDAY = new Date('2026-07-13T00:00:00.000Z');
+
+    it('người trực ca Sáng hôm nay (Lịch trực) dùng giờ trực -> đúng giờ, tick công', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+      prisma.companyLocationConfig.findFirst.mockResolvedValue({
+        ...COMPANY_LOCATION,
+        workStartTime: '08:00',
+        dutyStartTime: '10:00',
+      });
+      prisma.dutyRoster.findUnique.mockResolvedValue({
+        cells: { '3_morning': ['a:sale-1'] },
+      });
+
+      const result = await checkinNow();
+
+      expect(prisma.dutyRoster.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { weekStart: WEEK_MONDAY } }),
+      );
+      expect(result.late_minutes).toBe(0);
+      expect(prisma.attendanceRecord.createMany).toHaveBeenCalled();
+    });
+
+    it('ô trực chọn cả nhóm -> thành viên nhóm đó dùng giờ trực', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({
+        attendanceTracked: true,
+        teamId: 'team-2',
+      });
+      prisma.companyLocationConfig.findFirst.mockResolvedValue({
+        ...COMPANY_LOCATION,
+        workStartTime: '08:00',
+        dutyStartTime: '10:00',
+      });
+      prisma.dutyRoster.findUnique.mockResolvedValue({
+        cells: { '3_morning': ['t:team-2'] },
+      });
+
+      const result = await checkinNow();
+
+      expect(result.late_minutes).toBe(0);
+    });
+
+    it('trực ca khác (Trưa/Tối) không dùng giờ trực sáng', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+      prisma.companyLocationConfig.findFirst.mockResolvedValue({
+        ...COMPANY_LOCATION,
+        workStartTime: '08:00',
+        dutyStartTime: '10:00',
+      });
+      prisma.dutyRoster.findUnique.mockResolvedValue({
+        cells: { '3_noon': ['a:sale-1'] },
+      });
+
+      const result = await checkinNow();
+
+      expect(result.late_minutes).toBe(120);
+    });
+
+    it('ngoài vị trí -> KHÔNG tick công', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+
+      await checkinNow(createDto({ latitude: 10.005, longitude: 106.005 }));
+
+      expect(prisma.attendanceRecord.createMany).not.toHaveBeenCalled();
+    });
+
+    it('người đã tắt "Chấm công" -> không tick', async () => {
+      echoCreate();
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: false });
+
+      await checkinNow();
+
+      expect(prisma.attendanceRecord.createMany).not.toHaveBeenCalled();
+    });
   });
 
   it('2) Ngoài bán kính, accuracy tốt -> "outside_company", VẪN check-in thành công', async () => {
@@ -526,6 +683,30 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       expect(prisma.checkinRecord.create).not.toHaveBeenCalled();
     });
 
+    it('Reset -> bỏ ô ✓ phần mềm đã tự tick (chỉ ô tự động, giữ ô sửa tay) (2026-11-30)', async () => {
+      prisma.checkinRecord.findUnique.mockResolvedValue(activeRecord);
+      prisma.attendanceRecord.deleteMany.mockResolvedValue({ count: 1 });
+
+      await service.reset('rec-active', 'Chấm nhầm', admin);
+
+      expect(prisma.attendanceRecord.deleteMany).toHaveBeenCalledWith({
+        where: {
+          accountId: activeRecord.accountId,
+          date: activeRecord.attendanceDate,
+          OR: [
+            { status: 'present', note: 'Tự chấm theo Check in GPS' },
+            { status: 'half', note: 'Đi muộn từ 1 tiếng — nghỉ nửa buổi' },
+          ],
+        },
+      });
+      expect(auditLog.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: 'delete',
+          entityType: 'attendance_record',
+        }),
+      );
+    });
+
     it('20) Leader/Nhân viên KHÔNG được tự Reset (Mục 8: "Không cho Leader hoặc nhân viên tự Reset")', async () => {
       await expect(
         service.reset('rec-active', 'lý do', leader),
@@ -656,6 +837,32 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       expect(prisma.checkinRecord.update).not.toHaveBeenCalled();
       expect(auditLog.log).not.toHaveBeenCalled();
     });
+
+    it('Duyệt hợp lệ người đi muộn -> thành đúng giờ (0 phút) và tick công như bình thường (2026-11-30)', async () => {
+      prisma.checkinRecord.findUnique.mockResolvedValue({
+        ...flaggedRecord,
+        status: 'valid',
+        lateMinutes: 25,
+      });
+      prisma.checkinRecord.update.mockImplementation(({ data }) =>
+        Promise.resolve({ ...flaggedRecord, ...data }),
+      );
+      prisma.account.findUnique.mockResolvedValue({ attendanceTracked: true });
+
+      const result = await service.approveAsValid('rec-flagged', admin);
+
+      expect(prisma.checkinRecord.update).toHaveBeenCalledWith({
+        where: { id: 'rec-flagged' },
+        data: { status: 'valid', lateMinutes: 0 },
+      });
+      expect(result.late_minutes).toBe(0);
+      expect(prisma.attendanceRecord.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [expect.objectContaining({ status: 'present' })],
+          skipDuplicates: true,
+        }),
+      );
+    });
   });
 
   describe('updateNote() — yêu cầu trực tiếp người dùng (2026-07-16, cột "Ghi chú")', () => {
@@ -701,7 +908,9 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       );
       expect(prisma.checkinRecord.update).toHaveBeenCalledWith({
         where: { id: 'rec-1' },
-        data: { note: 'Nhân viên xin xác nhận có mặt thật dù GPS lệch' },
+        data: {
+          note: 'Nhân viên xin xác nhận có mặt thật dù GPS lệch',
+        },
       });
       expect(auditLog.log).toHaveBeenCalledWith(
         expect.objectContaining({

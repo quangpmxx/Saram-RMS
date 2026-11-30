@@ -369,7 +369,14 @@ export function CheckinManagementPanel({
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600">{employee.checkin ? formatTime(employee.checkin.checked_in_at) : "—"}</td>
+                    <td className="px-4 py-2.5 text-slate-600">
+                      {employee.checkin ? formatTime(employee.checkin.checked_in_at) : "—"}
+                      {!!employee.checkin?.late_minutes && (
+                        <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                          Muộn {employee.checkin.late_minutes} phút
+                        </span>
+                      )}
+                    </td>
                     <td className="max-w-[220px] truncate px-4 py-2.5 text-slate-500" title={employee.checkin?.resolved_address ?? undefined}>
                       {employee.checkin?.resolved_address ?? "—"}
                     </td>
@@ -402,7 +409,7 @@ export function CheckinManagementPanel({
                       <td className="px-4 py-2.5">
                         {employee.checkin && (
                           <div className="flex flex-wrap gap-1">
-                            {employee.checkin.status !== "valid" && (
+                            {(employee.checkin.status !== "valid" || !!employee.checkin.late_minutes) && (
                               <Button
                                 type="button"
                                 variant="outline"

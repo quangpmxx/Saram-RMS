@@ -62,12 +62,25 @@ export interface AttendanceCellDto {
   updated_at: string;
 }
 
+/** 1 lượt Check in GPS trong tháng — cho bảng "Chấm công phần mềm" (2026-11-30). */
+export interface AttendanceCheckinCellDto {
+  account_id: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  checked_in_at: string;
+  status: 'valid' | 'outside_company' | 'needs_verification';
+  late_minutes: number | null;
+  distance_meters: number;
+  note: string | null;
+}
+
 export interface AttendanceGridDto {
   year: number;
   month: number;
   days: AttendanceDayDto[];
   employees: AttendanceEmployeeDto[];
   records: AttendanceCellDto[];
+  checkins: AttendanceCheckinCellDto[];
   /** Vai trò của người xem — Mục 8: frontend dùng để bật/tắt chỉnh sửa (BE luôn chặn lại lần nữa ở endpoint lưu). */
   can_edit: boolean;
 }

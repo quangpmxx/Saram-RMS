@@ -32,6 +32,7 @@ export interface LeaveRequestResponseDto {
   days_count: number;
   reason: string;
   handover_to: string | null;
+  use_leave: boolean;
   status: LeaveRequestStatus;
   leader_decision_by: LeaveRequestPersonDto | null;
   leader_decision_at: string | null;
@@ -88,6 +89,7 @@ export function toLeaveRequestResponse(
     days_count: request.daysCount,
     reason: request.reason,
     handover_to: request.handoverTo,
+    use_leave: request.useLeave,
     status: request.status,
     leader_decision_by: request.leaderDecisionBy
       ? toPersonDto(request.leaderDecisionBy)

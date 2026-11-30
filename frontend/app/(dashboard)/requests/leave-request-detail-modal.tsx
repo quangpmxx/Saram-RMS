@@ -200,6 +200,14 @@ export function LeaveRequestDetailModal({
         }
         reasonSlot={<p className="whitespace-pre-wrap text-slate-900">{request.reason}</p>}
         handoverSlot={<span className="font-medium text-slate-900">{request.handover_to || "—"}</span>}
+        useLeaveSlot={
+          <label className="inline-flex items-center gap-2">
+            <input type="checkbox" checked={request.use_leave} readOnly disabled className="h-4 w-4" />
+            <span className={request.use_leave ? "font-medium text-slate-900" : "text-slate-500"}>
+              Dùng phép{request.use_leave ? "" : " (nghỉ thường, không trừ phép)"}
+            </span>
+          </label>
+        }
         leaderBlock={leaderBlock}
         adminBlock={adminBlock}
       />
