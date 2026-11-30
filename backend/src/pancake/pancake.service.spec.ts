@@ -1,5 +1,7 @@
 import { PancakeService } from './pancake.service';
 import type { PancakeConversation } from './pancake.client';
+import * as pancakeClient from './pancake.client';
+import * as tokenCrypto from '../marketing-hub/token-crypto';
 
 const page = {
   id: 'page-1',
@@ -150,5 +152,63 @@ describe('PancakeService — Up tự động', () => {
     const { candidates, record } = setup({});
     await record(conv('c1'));
     expect(candidates.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('PancakeService — đồng bộ nội dung bài (nút Đồng bộ)', () => {
+  it('lưu bài mới, gặp 1 trang toàn bài đã lưu thì dừng (không gọi thêm trang cũ hơn)', async () => {
+    const calls: number[] = [];
+    const spy = jest
+      .spyOn(pancakeClient, 'listPagePosts')
+      .mockImplementation((_p, _t, _s, _u, n) => {
+        calls.push(n);
+        const ids = n === 1 ? ['p_3', 'p_2'] : ['p_1', 'p_0'];
+        return Promise.resolve({
+          total: 100,
+          posts: ids.map((id) => ({
+            id,
+            message: `Bài ${id}`,
+            inserted_at: '2026-11-25T08:00:00',
+            attachments: { data: [{ url: `https://img/${id}.jpg` }] },
+          })),
+        });
+      });
+    const upsert = jest.fn().mockReturnValue('op');
+    const prisma = {
+      pancakePage: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'pg', name: 'Page', pageId: '1', encryptedToken: 'x' },
+          ]),
+      },
+      pancakePost: {
+        // Trang 1: p_3 mới, p_2 đã có; trang 2: cả 2 đã có → dừng.
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([{ postId: 'p_2' }])
+          .mockResolvedValueOnce([{ postId: 'p_1' }, { postId: 'p_0' }]),
+        upsert,
+      },
+      $transaction: jest.fn().mockResolvedValue([]),
+    };
+    const service = new PancakeService(
+      prisma as never,
+      { get: () => 'k'.repeat(40) } as never,
+      { log: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+    jest.spyOn(tokenCrypto, 'decryptToken').mockReturnValue('token');
+    const r = await service.syncPostContents({ id: 'u1' } as never);
+    expect(r).toEqual({ pages: 1, added: 1, errors: [] });
+    expect(calls).toEqual([1, 2]);
+    expect(upsert).toHaveBeenCalledTimes(4);
+    expect(upsert.mock.calls[0][0].create).toMatchObject({
+      postId: 'p_3',
+      message: 'Bài p_3',
+      thumbnailUrl: 'https://img/p_3.jpg',
+    });
+    spy.mockRestore();
   });
 });

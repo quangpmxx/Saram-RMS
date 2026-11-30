@@ -1,6 +1,7 @@
 import { can } from '../common/permissions/capability-catalog';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -37,16 +38,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BASELINE_DAYS = 30;
 const MAX_BASELINE_PAGES = 60;
 const MAX_POLL_PAGES = 10;
-/** Nội dung + ảnh bài lấy từ Pancake, giữ trong bộ nhớ 15 phút (365 ngày gần nhất, tối đa 300 bài/page). */
-const POST_INFO_TTL_MS = 15 * 60 * 1000;
+/** Đồng bộ bài: 365 ngày gần nhất, tối đa 10 lượt × 30 bài mỗi page. */
 const POST_INFO_DAYS = 365;
 const MAX_POST_PAGES = 10;
 
-type PostInfo = {
-  message: string;
-  thumbnail: string | null;
-  posted_at: string | null;
-};
 const vnToday = () =>
   new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const vnDaysAgo = (n: number) =>
@@ -66,10 +61,7 @@ export class PancakeService {
   private polling = false;
   private readonly syncing = new Set<string>();
   private readonly postBackfilled = new Set<string>();
-  private readonly postInfoCache = new Map<
-    string,
-    { at: number; posts: Map<string, PostInfo> }
-  >();
+  private postSyncRunning = false;
   private facebookSourceId: string | null = null;
 
   constructor(
@@ -358,7 +350,28 @@ export class PancakeService {
       ...convPages.map((c) => [c.postId!, c.pancakePageId] as [string, string]),
     ]);
     const pageName = new Map(pages.map((p) => [p.id, p.name]));
-    const info = await this.postInfo([...new Set(postPage.values())]);
+    // Nội dung + ảnh bài: đọc từ bảng đã lưu (bấm "Đồng bộ" mới gọi Pancake) — mở trang không gọi ngoài.
+    const stored = postIds.length
+      ? await this.prisma.pancakePost.findMany({
+          where: { postId: { in: postIds } },
+          select: {
+            postId: true,
+            message: true,
+            thumbnailUrl: true,
+            postedAt: true,
+          },
+        })
+      : [];
+    const info = new Map(
+      stored.map((p) => [
+        p.postId,
+        {
+          message: p.message,
+          thumbnail: p.thumbnailUrl,
+          posted_at: p.postedAt?.toISOString() ?? null,
+        },
+      ]),
+    );
     const items = postIds
       .filter((id) => pageName.has(postPage.get(id) ?? ''))
       .map((id) => ({
@@ -383,60 +396,92 @@ export class PancakeService {
   }
 
   /**
-   * Nội dung (vài trăm chữ đầu) + ảnh thu nhỏ của bài, để chọn bài dễ hơn (yêu cầu người dùng
-   * 2026-11-30). Lỗi Pancake không làm hỏng danh sách — chỉ thiếu nội dung/ảnh.
+   * Nút "Đồng bộ" cạnh "Chọn bài viết" (2026-11-30, user: "nhớ nội dung bài mãi mãi, có bài mới thì
+   * bấm đồng bộ"): lấy nội dung + ảnh thu nhỏ bài 365 ngày gần nhất của các page đang kết nối, lưu vào
+   * bảng pancake_posts. Lần lượt từng page; bài mới nhất trước → gặp 1 trang toàn bài đã lưu thì dừng
+   * (thường 1 lượt gọi/page). Lỗi 1 page không làm hỏng page khác.
    */
-  private async postInfo(pageIds: string[]): Promise<Map<string, PostInfo>> {
-    const out = new Map<string, PostInfo>();
-    const pages = await this.prisma.pancakePage.findMany({
-      where: {
-        id: { in: pageIds },
-        status: { not: 'disconnected' },
-        encryptedToken: { not: null },
-      },
-      select: { id: true, pageId: true, encryptedToken: true },
-    });
-    await Promise.all(
-      pages.map(async (p) => {
-        let cached = this.postInfoCache.get(p.id);
-        if (!cached || Date.now() - cached.at > POST_INFO_TTL_MS) {
-          try {
-            const token = decryptToken(p.encryptedToken!, this.tokenKey());
-            const until = Math.floor(Date.now() / 1000);
-            const since = until - POST_INFO_DAYS * 86400;
-            const posts = new Map<string, PostInfo>();
-            for (let n = 1; n <= MAX_POST_PAGES; n++) {
-              const r = await listPagePosts(p.pageId, token, since, until, n);
-              for (const post of r.posts) {
-                posts.set(post.id, {
-                  message: (post.message ?? '').trim().slice(0, 300),
-                  thumbnail: post.attachments?.data?.[0]?.url ?? null,
-                  posted_at: post.inserted_at
-                    ? parsePancakeTime(post.inserted_at).toISOString()
-                    : null,
-                });
-              }
-              if (r.posts.length === 0 || posts.size >= r.total) break;
-            }
-            cached = { at: Date.now(), posts };
-            this.postInfoCache.set(p.id, cached);
-          } catch (e) {
-            this.logger.warn(
-              `Không lấy được nội dung bài của page ${p.id}: ${String(e)}`,
-            );
-            // Lỗi (token hỏng, Pancake báo quá nhiều lượt gọi…) cũng nhớ 15 phút — không gọi lại mỗi
-            // lần mở trang, tránh làm nghẽn lượt gọi Pancake của phần up data tự động.
-            cached = {
-              at: Date.now(),
-              posts: cached?.posts ?? new Map<string, PostInfo>(),
-            };
-            this.postInfoCache.set(p.id, cached);
-          }
+  async syncPostContents(user: AuthenticatedUser) {
+    if (this.postSyncRunning)
+      throw new ConflictException('Đang đồng bộ bài viết, vui lòng chờ');
+    this.postSyncRunning = true;
+    try {
+      const pages = await this.prisma.pancakePage.findMany({
+        where: { status: 'connected', encryptedToken: { not: null } },
+        select: { id: true, name: true, pageId: true, encryptedToken: true },
+      });
+      let added = 0;
+      const errors: string[] = [];
+      for (const p of pages) {
+        try {
+          added += await this.syncPagePosts(p);
+        } catch (e) {
+          errors.push(
+            `${p.name}: ${e instanceof PancakeApiError ? e.message : 'lỗi hệ thống'}`,
+          );
+          if (!(e instanceof PancakeApiError))
+            this.logger.error(`Đồng bộ bài page ${p.id} lỗi`, e as Error);
         }
-        for (const [id, v] of cached?.posts ?? []) out.set(id, v);
-      }),
-    );
-    return out;
+      }
+      await this.audit.log({
+        accountId: user.id,
+        actionType: 'update',
+        entityType: 'pancake_post',
+        fieldChanged: 'sync_contents',
+        newValue: `${added} bài mới`,
+      });
+      return { pages: pages.length, added, errors };
+    } finally {
+      this.postSyncRunning = false;
+    }
+  }
+
+  /** Đồng bộ bài 1 page — trả số bài mới lưu. */
+  private async syncPagePosts(p: {
+    id: string;
+    pageId: string;
+    encryptedToken: string | null;
+  }): Promise<number> {
+    const token = decryptToken(p.encryptedToken!, this.tokenKey());
+    const until = Math.floor(Date.now() / 1000);
+    const since = until - POST_INFO_DAYS * 86400;
+    let added = 0;
+    let seen = 0;
+    for (let n = 1; n <= MAX_POST_PAGES; n++) {
+      const r = await listPagePosts(p.pageId, token, since, until, n);
+      if (!r.posts.length) break;
+      const known = new Set(
+        (
+          await this.prisma.pancakePost.findMany({
+            where: { postId: { in: r.posts.map((x) => x.id) } },
+            select: { postId: true },
+          })
+        ).map((x) => x.postId),
+      );
+      await this.prisma.$transaction(
+        r.posts.map((post) => {
+          const data = {
+            pancakePageId: p.id,
+            message: (post.message ?? '').trim().slice(0, 300) || null,
+            thumbnailUrl: post.attachments?.data?.[0]?.url ?? null,
+            postedAt: post.inserted_at
+              ? parsePancakeTime(post.inserted_at)
+              : null,
+            syncedAt: new Date(),
+          };
+          return this.prisma.pancakePost.upsert({
+            where: { postId: post.id.slice(0, 128) },
+            create: { postId: post.id.slice(0, 128), ...data },
+            update: data,
+          });
+        }),
+      );
+      added += r.posts.filter((x) => !known.has(x.id)).length;
+      seen += r.posts.length;
+      // Cả trang đều là bài đã lưu → các trang sau (cũ hơn) cũng đã có, dừng.
+      if (known.size === r.posts.length || seen >= r.total) break;
+    }
+    return added;
   }
 
   // ── Thống kê theo page ───────────────────────────────────────────────────

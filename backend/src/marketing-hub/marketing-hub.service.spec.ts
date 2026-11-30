@@ -162,7 +162,7 @@ describe('MarketingHubService', () => {
         ]),
       },
       adSpendDaily: { findMany: jest.fn().mockResolvedValue([]) },
-      adSpendAdsetDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      adSpendAdsetDaily: { groupBy: jest.fn().mockResolvedValue([]) },
       account: { findMany: jest.fn().mockResolvedValue([]) },
       pancakeConversation: { findMany: jest.fn().mockResolvedValue([]) },
       lead: { count: jest.fn().mockResolvedValue(7) },
@@ -228,7 +228,7 @@ describe('MarketingHubService', () => {
         ]),
       },
       adSpendDaily: { findMany: jest.fn().mockResolvedValue([]) },
-      adSpendAdsetDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      adSpendAdsetDaily: { groupBy: jest.fn().mockResolvedValue([]) },
       account: { findMany: jest.fn().mockResolvedValue([]) },
       pancakeConversation: { findMany: jest.fn().mockResolvedValue([]) },
       lead: { count: jest.fn().mockResolvedValue(0), groupBy },
@@ -284,14 +284,19 @@ describe('MarketingHubService', () => {
         ]),
       },
       adSpendAdsetDaily: {
-        findMany: jest.fn().mockResolvedValue([
+        groupBy: jest.fn().mockResolvedValue([
           {
             adAccountId: 'a',
             date: day,
             campaignName: '[huong] Goertek',
-            spend: 600,
+            _sum: { spend: 600 },
           },
-          { adAccountId: 'a', date: day, campaignName: 'Luxshare', spend: 300 },
+          {
+            adAccountId: 'a',
+            date: day,
+            campaignName: 'Luxshare',
+            _sum: { spend: 300 },
+          },
         ]),
       },
       account: {

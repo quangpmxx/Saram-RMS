@@ -75,6 +75,13 @@ export class PancakeController {
     return this.service.listPosts(q.from, q.to);
   }
 
+  /** Nút "Đồng bộ" cạnh "Chọn bài viết": lấy nội dung + ảnh bài mới từ Pancake (quyền Chỉnh sửa Marketing Hub). */
+  @Post('posts/sync')
+  @HttpCode(200)
+  syncPostContents(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.syncPostContents(user);
+  }
+
   /**
    * Chọn bài + ghi chú khi up số theo bài: ai có quyền "Chỉnh sửa" Marketing Hub (guard phân
    * quyền module chặn "Chỉ xem").

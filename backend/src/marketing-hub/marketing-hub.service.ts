@@ -890,11 +890,16 @@ export class MarketingHubService implements OnApplicationBootstrap {
     };
     const accountIds = accounts.map((a) => a.id);
     const dateRange = { gte: new Date(from), lte: new Date(to) };
+    // Chưa ai có mã MKT → không cần số theo camp / data theo quảng cáo (bỏ 2 truy vấn nặng nhất).
+    const coders = await this.prisma.account.findMany({
+      where: { mktCode: { not: null } },
+      select: { id: true, fullName: true, mktCode: true },
+    });
+    const useCodes = coders.length > 0;
     const [
       dataPairs,
       dailyRows,
       campaignRows,
-      coders,
       adLeads,
       leadTotal,
       costThresholds,
@@ -904,21 +909,24 @@ export class MarketingHubService implements OnApplicationBootstrap {
         where: { adAccountId: { in: accountIds }, date: dateRange },
         select: { adAccountId: true, date: true, spend: true },
       }),
-      this.prisma.adSpendAdsetDaily.findMany({
-        where: { adAccountId: { in: accountIds }, date: dateRange },
-        select: {
-          adAccountId: true,
-          date: true,
-          campaignName: true,
-          spend: true,
-        },
-      }),
-      this.prisma.account.findMany({
-        where: { mktCode: { not: null } },
-        select: { id: true, fullName: true, mktCode: true },
-      }),
+      // Cộng sẵn theo (TKQC, ngày, tên camp) trong DB — không kéo từng dòng ad set về.
+      (async () =>
+        useCodes
+          ? (
+              await this.prisma.adSpendAdsetDaily.groupBy({
+                by: ['adAccountId', 'date', 'campaignName'],
+                where: { adAccountId: { in: accountIds }, date: dateRange },
+                _sum: { spend: true },
+              })
+            ).map((r) => ({
+              adAccountId: r.adAccountId,
+              date: r.date,
+              campaignName: r.campaignName,
+              spend: Number(r._sum.spend ?? 0),
+            }))
+          : [])(),
       // Data up tự động từ quảng cáo (Pancake) — tách theo mã MKT trong tên chiến dịch.
-      sourceIds.length
+      useCodes && sourceIds.length
         ? this.prisma.pancakeConversation.findMany({
             where: {
               adId: { not: null },
@@ -968,7 +976,7 @@ export class MarketingHubService implements OnApplicationBootstrap {
       const k = dayKey(c.adAccountId, c.date);
       campsByDay.set(k, [
         ...(campsByDay.get(k) ?? []),
-        { name: c.campaignName, spend: Number(c.spend) },
+        { name: c.campaignName, spend: c.spend },
       ]);
     }
     const splits = new Map<

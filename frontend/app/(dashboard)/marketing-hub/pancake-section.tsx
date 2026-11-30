@@ -431,6 +431,27 @@ function PancakePostsTable({
     }
   }
 
+  // Nội dung + ảnh bài lưu lâu dài; có bài mới thì bấm "Đồng bộ bài" (2026-11-30) — mở trang không gọi Pancake.
+  const [syncing, setSyncing] = useState(false);
+  async function syncPosts() {
+    setSyncing(true);
+    try {
+      const r = await clientApi<{ pages: number; added: number; errors: string[] }>(
+        "/pancake/posts/sync",
+        { method: "POST" },
+      );
+      if (r.errors.length) toast.error(`Lỗi: ${r.errors.join(" · ")}`);
+      toast.success(
+        r.added ? `Đã thêm ${r.added} bài mới` : "Không có bài mới",
+      );
+      await load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   const toggle = (pageId: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -449,14 +470,26 @@ function PancakePostsTable({
           Ghi chú theo bài
         </h2>
         {canEditNote && (
-          <Button
-            type="button"
-            size="xs"
-            disabled={!items}
-            onClick={() => setShowPicker(true)}
-          >
-            Chọn bài viết
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={syncing}
+              title="Lấy nội dung + ảnh của bài mới từ Pancake (bài đã có thì giữ nguyên)"
+              onClick={() => void syncPosts()}
+            >
+              {syncing ? "Đang đồng bộ…" : "↻ Đồng bộ bài"}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              disabled={!items}
+              onClick={() => setShowPicker(true)}
+            >
+              Chọn bài viết
+            </Button>
+          </div>
         )}
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white/80">
