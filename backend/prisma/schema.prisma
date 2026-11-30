@@ -189,6 +189,9 @@ model Account {
   attendanceTracked  Boolean       @default(true) @map("attendance_tracked")
   /// Số câu hỏi Trợ lý AI mỗi ngày (2026-11-25); null = không giới hạn. Admin đặt ở Sửa tài khoản.
   aiDailyLimit       Int?          @map("ai_daily_limit")
+  /// Mã MKT (2026-11-30): tên chiến dịch chứa "[MÃ]" thì chi phí camp đó tính cho người này, kể cả
+  /// trong TKQC người khác phụ trách. Lưu chữ hoa. NULL = chưa đặt.
+  mktCode            String?       @unique @map("mkt_code") @db.VarChar(16)
   /// Văn phòng (2026-11-12): hanoi | bac_ninh | bac_giang — quyết định nhân viên nằm ở
   /// bảng Chấm công / Check in GPS / Đơn nghỉ phép của văn phòng nào, và check in
   /// theo vị trí văn phòng nào. Tài khoản cũ mặc định Hà Nội.
@@ -1755,6 +1758,7 @@ model AdAccount {
   owner     Account        @relation("AdAccountOwner", fields: [ownerId], references: [id])
   mktSource MktSource?     @relation(fields: [mktSourceId], references: [id], onDelete: SetNull)
   spends    AdSpendDaily[]
+  campaignSpends AdSpendCampaignDaily[]
   ads       FbAd[]
 
   @@unique([platform, externalId])
@@ -1786,6 +1790,23 @@ model FbAd {
 
 /// Marketing Hub — chi tiêu theo ngày (đơn vị VNĐ). Unique (tài khoản, ngày)
 /// nên đồng bộ lặp chỉ ghi đè, không tạo trùng.
+/// Chi tiêu theo chiến dịch theo ngày (2026-11-30) — để chia chi phí TKQC dùng chung theo mã MKT trong tên camp.
+model AdSpendCampaignDaily {
+  id           String   @id @default(uuid()) @db.Uuid
+  adAccountId  String   @map("ad_account_id") @db.Uuid
+  date         DateTime @db.Date
+  campaignId   String   @map("campaign_id") @db.VarChar(64)
+  campaignName String   @map("campaign_name") @db.VarChar(255)
+  spend        Decimal  @db.Decimal(18, 2)
+  syncedAt     DateTime @default(now()) @map("synced_at")
+
+  adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([adAccountId, date, campaignId])
+  @@index([date])
+  @@map("ad_spend_campaign_daily")
+}
+
 model AdSpendDaily {
   id          String   @id @default(uuid()) @db.Uuid
   adAccountId String   @map("ad_account_id") @db.Uuid

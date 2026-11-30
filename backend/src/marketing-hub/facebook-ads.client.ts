@@ -242,3 +242,37 @@ export async function fetchAdInfo(
     adsetName: ad.adset?.name ?? null,
   };
 }
+
+export interface FbCampaignDailySpend {
+  date: string;
+  campaignId: string;
+  campaignName: string;
+  spend: number;
+}
+
+/** Chi tiêu theo chiến dịch theo ngày (since/until YYYY-MM-DD) — chia chi phí theo mã MKT trong tên camp. */
+export async function fetchCampaignDailySpend(
+  token: string,
+  externalId: string,
+  since: string,
+  until: string,
+): Promise<FbCampaignDailySpend[]> {
+  const range = encodeURIComponent(JSON.stringify({ since, until }));
+  const rows = await getAll<{
+    date_start: string;
+    campaign_id?: string;
+    campaign_name?: string;
+    spend?: string;
+  }>(
+    `${GRAPH}/act_${externalId}/insights?level=campaign&fields=campaign_id,campaign_name,spend&time_increment=1&time_range=${range}&limit=500`,
+    token,
+  );
+  return rows
+    .filter((r) => r.campaign_id)
+    .map((r) => ({
+      date: r.date_start,
+      campaignId: r.campaign_id!,
+      campaignName: (r.campaign_name ?? '').slice(0, 255),
+      spend: Number(r.spend ?? 0),
+    }));
+}

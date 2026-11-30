@@ -26,8 +26,15 @@ import {
   fetchAdsetStatuses,
   setAdsetStatus,
   fetchDailySpend,
+  fetchCampaignDailySpend,
+  FbCampaignDailySpend,
   listAdAccounts,
 } from './facebook-ads.client';
+import {
+  MKT_CODE_RE,
+  normalizeMktCode,
+  personForCampaign,
+} from './mkt-code.util';
 import {
   MarketingPeriodQueryDto,
   OverviewQueryDto,
@@ -225,6 +232,29 @@ export class MarketingHubService implements OnApplicationBootstrap {
           since,
           vnToday(),
         );
+        // Chi tiêu theo chiến dịch (chia TKQC dùng chung theo mã MKT, 2026-11-30). Chưa có lần nào →
+        // lấy 30 ngày. Lỗi riêng phần này không làm hỏng đồng bộ (thiếu thì tính cho người phụ trách).
+        const hasCampaignRows =
+          await this.prisma.adSpendCampaignDaily.findFirst({
+            where: { adAccountId: id },
+            select: { id: true },
+          });
+        const campaignSince = vnDaysAgo(
+          hasCampaignRows ? RESYNC_DAYS : FIRST_SYNC_DAYS,
+        );
+        let campaignRows: FbCampaignDailySpend[] | null = null;
+        try {
+          campaignRows = await fetchCampaignDailySpend(
+            token,
+            account.externalId,
+            campaignSince,
+            vnToday(),
+          );
+        } catch (e) {
+          this.logger.warn(
+            `Không lấy được chi tiêu theo chiến dịch của TKQC ${id}: ${String(e)}`,
+          );
+        }
         const health = await fetchAccountHealth(token, account.externalId);
         const remaining = balanceOf(health.spendCap, health.amountSpent);
         // Mốc thấp nhất mà số dư đang nằm dưới; tụt xuống mốc mới thấp hơn mốc đã báo thì báo lại.
@@ -233,8 +263,29 @@ export class MarketingHubService implements OnApplicationBootstrap {
             ? null
             : ([...BALANCE_ALERT_LEVELS].reverse().find((l) => remaining < l) ??
               null);
-        await this.prisma.$transaction(
-          rows.map((r) =>
+        const campaignOps = campaignRows
+          ? [
+              this.prisma.adSpendCampaignDaily.deleteMany({
+                where: {
+                  adAccountId: id,
+                  date: { gte: new Date(campaignSince) },
+                },
+              }),
+              this.prisma.adSpendCampaignDaily.createMany({
+                data: campaignRows.map((c) => ({
+                  adAccountId: id,
+                  date: new Date(c.date),
+                  campaignId: c.campaignId,
+                  campaignName: c.campaignName,
+                  spend: c.spend,
+                })),
+                skipDuplicates: true,
+              }),
+            ]
+          : [];
+        await this.prisma.$transaction([
+          ...campaignOps,
+          ...rows.map((r) =>
             this.prisma.adSpendDaily.upsert({
               where: {
                 adAccountId_date: { adAccountId: id, date: new Date(r.date) },
@@ -254,7 +305,7 @@ export class MarketingHubService implements OnApplicationBootstrap {
               },
             }),
           ),
-        );
+        ]);
         await this.prisma.adAccount.update({
           where: { id },
           data: {
@@ -797,10 +848,11 @@ export class MarketingHubService implements OnApplicationBootstrap {
     const from = q.from ?? vnDaysAgo(29);
     if (from > to)
       throw new BadRequestException('Ngày bắt đầu phải trước ngày kết thúc');
+    // Lọc "Nhân viên" (owner_id) áp SAU khi chia chi phí theo mã MKT (2026-11-30): người có thể chạy
+    // camp trong TKQC người khác phụ trách → vẫn phải đọc mọi TKQC.
     const accountWhere = {
       ...(q.platform ? { platform: q.platform } : {}),
       ...(q.ad_account_id ? { id: q.ad_account_id } : {}),
-      ...(q.owner_id ? { ownerId: q.owner_id } : {}),
     };
     const accounts = await this.prisma.adAccount.findMany({
       where: accountWhere,
@@ -835,66 +887,308 @@ export class MarketingHubService implements OnApplicationBootstrap {
       });
       return rows.map((d) => [d.mktSourceId, d._count._all]);
     };
-    const [dataPairs, spends, leadTotal, costThresholds] = await Promise.all([
+    const accountIds = accounts.map((a) => a.id);
+    const dateRange = { gte: new Date(from), lte: new Date(to) };
+    const [
+      dataPairs,
+      dailyRows,
+      campaignRows,
+      coders,
+      adLeads,
+      leadTotal,
+      costThresholds,
+    ] = await Promise.all([
       countDataBySource(),
-      this.prisma.adSpendDaily.groupBy({
-        by: ['adAccountId'],
-        where: {
-          adAccountId: { in: accounts.map((a) => a.id) },
-          date: { gte: new Date(from), lte: new Date(to) },
-        },
-        _sum: { spend: true },
+      this.prisma.adSpendDaily.findMany({
+        where: { adAccountId: { in: accountIds }, date: dateRange },
+        select: { adAccountId: true, date: true, spend: true },
       }),
+      this.prisma.adSpendCampaignDaily.findMany({
+        where: { adAccountId: { in: accountIds }, date: dateRange },
+        select: {
+          adAccountId: true,
+          date: true,
+          campaignName: true,
+          spend: true,
+        },
+      }),
+      this.prisma.account.findMany({
+        where: { mktCode: { not: null } },
+        select: { id: true, fullName: true, mktCode: true },
+      }),
+      // Data up tự động từ quảng cáo (Pancake) — tách theo mã MKT trong tên chiến dịch.
+      sourceIds.length
+        ? this.prisma.pancakeConversation.findMany({
+            where: {
+              adId: { not: null },
+              leadId: { not: null },
+              lead: {
+                deletedAt: null,
+                mktSourceId: { in: sourceIds },
+                uploadedAt: uploadedInRange,
+              },
+            },
+            select: {
+              leadId: true,
+              adId: true,
+              lead: { select: { mktSourceId: true } },
+            },
+          })
+        : Promise.resolve(
+            [] as {
+              leadId: string | null;
+              adId: string | null;
+              lead: { mktSourceId: string | null } | null;
+            }[],
+          ),
       this.prisma.lead.count({
         where: { deletedAt: null, uploadedAt: uploadedInRange },
       }),
       this.getCostThresholds(),
     ]);
+
+    type Person = { id: string; full_name: string };
+    const byCode = new Map<string, Person>(
+      coders.map((c) => [c.mktCode!, { id: c.id, full_name: c.fullName }]),
+    );
+    const ownerOf = new Map<string, Person>(
+      accounts.map((a) => [
+        a.id,
+        { id: a.owner.id, full_name: a.owner.fullName },
+      ]),
+    );
+
+    // ── Chi phí theo người (2026-11-30): camp có "[MÃ]" → người có mã; còn lại (camp không mã, ngày
+    // chưa có số theo camp, phần chênh lệch) → người phụ trách TKQC.
+    const dayKey = (accId: string, d: Date) =>
+      `${accId}|${d.toISOString().slice(0, 10)}`;
+    const campsByDay = new Map<string, { name: string; spend: number }[]>();
+    for (const c of campaignRows) {
+      const k = dayKey(c.adAccountId, c.date);
+      campsByDay.set(k, [
+        ...(campsByDay.get(k) ?? []),
+        { name: c.campaignName, spend: Number(c.spend) },
+      ]);
+    }
+    const splits = new Map<
+      string,
+      { ad_account_id: string; person: Person; spend: number }
+    >();
+    const addSpend = (accId: string, person: Person, amount: number) => {
+      const k = `${accId}|${person.id}`;
+      const row = splits.get(k) ?? { ad_account_id: accId, person, spend: 0 };
+      row.spend += amount;
+      splits.set(k, row);
+    };
+    for (const a of accounts) addSpend(a.id, ownerOf.get(a.id)!, 0);
+    const untaggedMap = new Map<
+      string,
+      { ad_account_id: string; campaign_name: string; spend: number }
+    >();
+    const spendById = new Map<string, number>();
+    for (const r of dailyRows) {
+      const owner = ownerOf.get(r.adAccountId)!;
+      const total = Number(r.spend);
+      spendById.set(r.adAccountId, (spendById.get(r.adAccountId) ?? 0) + total);
+      const camps = campsByDay.get(dayKey(r.adAccountId, r.date));
+      if (!camps?.length) {
+        addSpend(r.adAccountId, owner, total);
+        continue;
+      }
+      let rest = total;
+      for (const c of camps) {
+        const person = personForCampaign(c.name, byCode);
+        addSpend(r.adAccountId, person ?? owner, c.spend);
+        rest -= c.spend;
+        if (!person && c.spend > 0) {
+          const k = `${r.adAccountId}|${c.name}`;
+          const u = untaggedMap.get(k) ?? {
+            ad_account_id: r.adAccountId,
+            campaign_name: c.name,
+            spend: 0,
+          };
+          u.spend += c.spend;
+          untaggedMap.set(k, u);
+        }
+      }
+      if (Math.abs(rest) >= 1) addSpend(r.adAccountId, owner, rest);
+    }
+    // TKQC dùng chung = có chi phí tính cho người khác người phụ trách.
+    const sharedIds = new Set(
+      [...splits.values()]
+        .filter(
+          (s) =>
+            s.spend !== 0 && s.person.id !== ownerOf.get(s.ad_account_id)!.id,
+        )
+        .map((s) => s.ad_account_id),
+    );
+
+    // ── Data theo người: theo Nguồn MKT của TKQC người phụ trách (như cũ); data từ quảng cáo có
+    // camp mang "[MÃ]" → chuyển sang người có mã.
     const dataBySource = new Map(dataPairs);
     const sumSources = (ids: Set<string>) =>
       [...ids].reduce((s, id) => s + (dataBySource.get(id) ?? 0), 0);
     const sourcesByOwner = new Map<string, Set<string>>();
+    const ownersBySource = new Map<string, Set<string>>();
     for (const a of accounts) {
       if (!a.mktSourceId) continue;
       const set = sourcesByOwner.get(a.ownerId) ?? new Set<string>();
       set.add(a.mktSourceId);
       sourcesByOwner.set(a.ownerId, set);
+      const owners = ownersBySource.get(a.mktSourceId) ?? new Set<string>();
+      owners.add(a.ownerId);
+      ownersBySource.set(a.mktSourceId, owners);
     }
-    const dataByOwner = Object.fromEntries(
+    const dataByOwner: Record<string, number> = Object.fromEntries(
       [...sourcesByOwner].map(([ownerId, ids]) => [ownerId, sumSources(ids)]),
     );
-    const spendById = new Map(
-      spends.map((s) => [s.adAccountId, Number(s._sum.spend ?? 0)]),
+    if (adLeads.length && byCode.size) {
+      const ads = await this.prisma.fbAd.findMany({
+        where: { adId: { in: [...new Set(adLeads.map((c) => c.adId!))] } },
+        select: { adId: true, campaignName: true },
+      });
+      const campaignOfAd = new Map(ads.map((a) => [a.adId, a.campaignName]));
+      const moved = new Set<string>();
+      for (const c of adLeads) {
+        if (moved.has(c.leadId!)) continue;
+        const name = campaignOfAd.get(c.adId!);
+        const person = name ? personForCampaign(name, byCode) : null;
+        if (!person) continue;
+        moved.add(c.leadId!);
+        for (const o of ownersBySource.get(c.lead!.mktSourceId!) ?? [])
+          dataByOwner[o] = (dataByOwner[o] ?? 0) - 1;
+        dataByOwner[person.id] = (dataByOwner[person.id] ?? 0) + 1;
+      }
+    }
+
+    const ownerFilter = q.owner_id;
+    const splitList = [...splits.values()].filter(
+      (s) => !ownerFilter || s.person.id === ownerFilter,
     );
-    const items = accounts.map((a) => ({
-      id: a.id,
-      owner: { id: a.owner.id, full_name: a.owner.fullName },
-      name: a.name,
-      platform: a.platform,
-      total_spend: spendById.get(a.id) ?? 0,
-      status: a.status,
-      // Chưa đồng bộ lần nào ⇒ chưa có số liệu thật, UI hiển thị "—".
-      synced: a.lastSyncAt !== null,
-      last_sync_at: a.lastSyncAt?.toISOString() ?? null,
-      last_error: a.lastError,
-      mkt_source: a.mktSource,
-      account_health: accountHealth(a.fbAccountStatus),
-      has_active_campaign: a.hasActiveCampaign,
-      /** Số dư còn lại của giới hạn chi tiêu; null = không đặt giới hạn / chưa đồng bộ. */
-      balance: balanceOf(a.spendCap, a.amountSpent),
-    }));
+    const visibleIds = new Set(splitList.map((s) => s.ad_account_id));
+    const items = accounts
+      .filter(
+        (a) =>
+          !ownerFilter || a.ownerId === ownerFilter || visibleIds.has(a.id),
+      )
+      .map((a) => ({
+        id: a.id,
+        owner: { id: a.owner.id, full_name: a.owner.fullName },
+        name: a.name,
+        platform: a.platform,
+        total_spend: spendById.get(a.id) ?? 0,
+        status: a.status,
+        // Chưa đồng bộ lần nào ⇒ chưa có số liệu thật, UI hiển thị "—".
+        synced: a.lastSyncAt !== null,
+        last_sync_at: a.lastSyncAt?.toISOString() ?? null,
+        last_error: a.lastError,
+        mkt_source: a.mktSource,
+        account_health: accountHealth(a.fbAccountStatus),
+        has_active_campaign: a.hasActiveCampaign,
+        /** Số dư còn lại của giới hạn chi tiêu; null = không đặt giới hạn / chưa đồng bộ. */
+        balance: balanceOf(a.spendCap, a.amountSpent),
+      }));
     return {
       from,
       to,
       cost_thresholds: costThresholds,
-      /** Số data theo nhân viên phụ trách (chỉ người có TKQC đã gắn nguồn) và toàn công ty. */
+      /** Số data theo nhân viên (theo Nguồn MKT + mã MKT trong tên camp) và toàn công ty. */
       data_by_owner: dataByOwner,
-      data_total: sumSources(new Set(sourceIds)),
-      total_spend: items.reduce((s, i) => s + i.total_spend, 0),
+      data_total: ownerFilter
+        ? (dataByOwner[ownerFilter] ?? 0)
+        : sumSources(new Set(sourceIds)),
+      total_spend: ownerFilter
+        ? splitList.reduce((s, i) => s + i.spend, 0)
+        : items.reduce((s, i) => s + i.total_spend, 0),
       has_synced_data: items.some((i) => i.synced),
       lead_total: leadTotal,
       items,
+      /** Chi phí mỗi (TKQC, người) — bảng Hiệu quả Marketing nhóm theo người từ đây. */
+      spend_splits: splitList.map((s) => ({
+        ...s,
+        spend: Math.round(s.spend),
+      })),
+      /** Camp chưa có mã hợp lệ trong TKQC dùng chung (đang tính cho người phụ trách) — để nhắc sửa tên. */
+      untagged_campaigns: [...untaggedMap.values()]
+        .filter((u) => sharedIds.has(u.ad_account_id))
+        .filter((u) => !ownerFilter || visibleIds.has(u.ad_account_id))
+        .sort((a, b) => b.spend - a.spend)
+        .slice(0, 20)
+        .map((u) => ({ ...u, spend: Math.round(u.spend) })),
     };
+  }
+
+  /** Mã MKT của nhân viên (Admin/Quản lý/MKT đang hoạt động) — hộp "Mã nhân viên MKT". */
+  async listMktCodes() {
+    const rows = await this.prisma.account.findMany({
+      where: {
+        OR: [
+          { status: 'active', role: { in: ['admin', 'manager', 'mkt'] } },
+          { mktCode: { not: null } },
+        ],
+      },
+      select: { id: true, fullName: true, role: true, mktCode: true },
+      orderBy: { fullName: 'asc' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      full_name: r.fullName,
+      role: r.role,
+      mkt_code: r.mktCode,
+    }));
+  }
+
+  /** Đặt/bỏ mã MKT (chỉ các dòng gửi lên). Mã 2–10 chữ/số, viết hoa, không trùng người khác. */
+  async saveMktCodes(
+    items: { account_id: string; mkt_code?: string | null }[],
+    user: AuthenticatedUser,
+  ) {
+    const cleaned = items.map((i) => ({
+      id: i.account_id,
+      code: normalizeMktCode(i.mkt_code),
+    }));
+    const bad = cleaned.find((c) => c.code && !MKT_CODE_RE.test(c.code));
+    if (bad)
+      throw new BadRequestException(
+        `Mã "${bad.code}" không hợp lệ — chỉ chữ không dấu và số, 2–10 ký tự`,
+      );
+    const codes = cleaned.map((c) => c.code).filter((c): c is string => !!c);
+    if (new Set(codes).size !== codes.length)
+      throw new BadRequestException('Có 2 người trùng mã MKT');
+    const ids = cleaned.map((c) => c.id);
+    const taken = codes.length
+      ? await this.prisma.account.findFirst({
+          where: { mktCode: { in: codes }, id: { notIn: ids } },
+          select: { fullName: true, mktCode: true },
+        })
+      : null;
+    if (taken)
+      throw new BadRequestException(
+        `Mã "${taken.mktCode}" đang là của ${taken.fullName}`,
+      );
+    await this.prisma.$transaction(async (tx) => {
+      // Bỏ mã trước rồi mới đặt — tránh vướng unique khi 2 người đổi mã cho nhau.
+      await tx.account.updateMany({
+        where: { id: { in: ids } },
+        data: { mktCode: null },
+      });
+      for (const c of cleaned.filter((x) => x.code))
+        await tx.account.update({
+          where: { id: c.id },
+          data: { mktCode: c.code },
+        });
+    });
+    await this.audit.log({
+      accountId: user.id,
+      actionType: 'update',
+      entityType: 'account',
+      fieldChanged: 'mkt_code',
+      newValue: cleaned
+        .map((c) => c.code ?? '—')
+        .join(', ')
+        .slice(0, 500),
+    });
+    return this.listMktCodes();
   }
 
   /**

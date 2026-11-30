@@ -23,6 +23,7 @@ import {
   MarketingPeriodQueryDto,
   OverviewQueryDto,
   SaveCostThresholdsDto,
+  SaveMktCodesDto,
   SaveMktSourcesDto,
   SetAdsetStatusDto,
   SetMktSourceDto,
@@ -144,6 +145,22 @@ export class MarketingHubController {
   @AllowWithoutModule()
   listMktSources() {
     return this.service.listMktSources();
+  }
+
+  /** Mã MKT của nhân viên — tên camp có "[MÃ]" thì chi phí camp tính cho người đó (2026-11-30). */
+  @Get('mkt-codes')
+  @RequireCap('mkt.assign_owner')
+  listMktCodes() {
+    return this.service.listMktCodes();
+  }
+
+  @Put('mkt-codes')
+  @RequireCap('mkt.assign_owner')
+  saveMktCodes(
+    @Body() dto: SaveMktCodesDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.service.saveMktCodes(dto.items, user);
   }
 
   /** Thêm/sửa/xoá Nguồn MKT: chỉ Admin. */

@@ -161,7 +161,10 @@ describe('MarketingHubService', () => {
           },
         ]),
       },
-      adSpendDaily: { groupBy: jest.fn().mockResolvedValue([]) },
+      adSpendDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      adSpendCampaignDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      account: { findMany: jest.fn().mockResolvedValue([]) },
+      pancakeConversation: { findMany: jest.fn().mockResolvedValue([]) },
       lead: { count: jest.fn().mockResolvedValue(7) },
       mktCostThreshold: { findFirst: jest.fn().mockResolvedValue(null) },
     };
@@ -224,7 +227,10 @@ describe('MarketingHubService', () => {
           },
         ]),
       },
-      adSpendDaily: { groupBy: jest.fn().mockResolvedValue([]) },
+      adSpendDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      adSpendCampaignDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      account: { findMany: jest.fn().mockResolvedValue([]) },
+      pancakeConversation: { findMany: jest.fn().mockResolvedValue([]) },
       lead: { count: jest.fn().mockResolvedValue(0), groupBy },
       mktCostThreshold: {
         findFirst: jest.fn().mockResolvedValue({ greenMax: 10, redMin: 20 }),
@@ -245,6 +251,101 @@ describe('MarketingHubService', () => {
     ]);
     expect(r).toMatchObject({ data_by_owner: { u1: 4, u2: 3 }, data_total: 7 });
     expect(r.cost_thresholds).toEqual({ green_max: 10, red_min: 20 });
+  });
+
+  it('overview: TKQC dùng chung — camp "[MÃ]" tính cho người có mã, camp không mã + phần lệch cho người phụ trách; data từ camp có mã chuyển sang người đó', async () => {
+    const day = new Date('2026-11-01T00:00:00.000Z');
+    const prisma = {
+      adAccount: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'a',
+            name: 'Chung',
+            platform: 'facebook',
+            status: 'connected',
+            lastSyncAt: new Date(),
+            lastError: null,
+            ownerId: 'u1',
+            owner: { id: 'u1', fullName: 'Tuấn' },
+            mktSourceId: 's1',
+            mktSource: { id: 's1', name: 'P1' },
+          },
+        ]),
+      },
+      adSpendDaily: {
+        findMany: jest.fn().mockResolvedValue([
+          { adAccountId: 'a', date: day, spend: 1000 },
+          // Ngày chưa có số theo camp → cả ngày cho người phụ trách.
+          {
+            adAccountId: 'a',
+            date: new Date('2026-11-02T00:00:00.000Z'),
+            spend: 50,
+          },
+        ]),
+      },
+      adSpendCampaignDaily: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            adAccountId: 'a',
+            date: day,
+            campaignName: '[huong] Goertek',
+            spend: 600,
+          },
+          { adAccountId: 'a', date: day, campaignName: 'Luxshare', spend: 300 },
+        ]),
+      },
+      account: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'u2', fullName: 'Hương', mktCode: 'HUONG' },
+          ]),
+      },
+      pancakeConversation: {
+        findMany: jest.fn().mockResolvedValue([
+          { leadId: 'l1', adId: 'ad1', lead: { mktSourceId: 's1' } },
+          { leadId: 'l1', adId: 'ad1', lead: { mktSourceId: 's1' } },
+          { leadId: 'l2', adId: 'ad2', lead: { mktSourceId: 's1' } },
+        ]),
+      },
+      fbAd: {
+        findMany: jest.fn().mockResolvedValue([
+          { adId: 'ad1', campaignName: '[HUONG] Goertek' },
+          { adId: 'ad2', campaignName: 'Luxshare' },
+        ]),
+      },
+      lead: {
+        count: jest.fn().mockResolvedValue(0),
+        groupBy: jest
+          .fn()
+          .mockResolvedValue([{ mktSourceId: 's1', _count: { _all: 5 } }]),
+      },
+      mktCostThreshold: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const r = await build(prisma).overview({
+      from: '2026-11-01',
+      to: '2026-11-02',
+    });
+    const byPerson = Object.fromEntries(
+      r.spend_splits.map((s) => [s.person.id, s.spend]),
+    );
+    // Tuấn: 300 (camp không mã) + 100 (lệch ngày 1) + 50 (ngày 2); Hương: 600.
+    expect(byPerson).toEqual({ u1: 450, u2: 600 });
+    expect(r.total_spend).toBe(1050);
+    expect(r.data_by_owner).toEqual({ u1: 4, u2: 1 });
+    expect(r.untagged_campaigns).toEqual([
+      { ad_account_id: 'a', campaign_name: 'Luxshare', spend: 300 },
+    ]);
+
+    // Lọc theo Hương: thấy TKQC chung, tổng chi = phần của Hương.
+    const h = await build(prisma).overview({
+      from: '2026-11-01',
+      to: '2026-11-02',
+      owner_id: 'u2',
+    });
+    expect(h.items.map((i) => i.id)).toEqual(['a']);
+    expect(h.total_spend).toBe(600);
+    expect(h.data_total).toBe(1);
   });
 
   it('saveCostThresholds: mốc xanh phải nhỏ hơn mốc đỏ', async () => {

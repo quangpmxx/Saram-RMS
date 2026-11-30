@@ -56,6 +56,15 @@ interface Overview {
   has_synced_data: boolean;
   lead_total: number;
   items: AdItem[];
+  /** Chi phí mỗi (TKQC, người) — chia theo mã MKT trong tên camp (2026-11-30). */
+  spend_splits: SpendSplit[];
+  /** Camp chưa có mã trong TKQC dùng chung (đang tính cho người phụ trách). */
+  untagged_campaigns: { ad_account_id: string; campaign_name: string; spend: number }[];
+}
+interface SpendSplit {
+  ad_account_id: string;
+  person: { id: string; full_name: string };
+  spend: number;
 }
 interface StaffOption {
   id: string;
@@ -124,6 +133,8 @@ export function MarketingHubClient({
   );
   const [data, setData] = useState<Overview | null>(null);
   const [allItems, setAllItems] = useState<AdItem[]>([]);
+  const [allSplits, setAllSplits] = useState<SpendSplit[]>([]);
+  const [showMktCodes, setShowMktCodes] = useState(false);
   const [staff, setStaff] = useState<StaffOption[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showConnect, setShowConnect] = useState(false);
@@ -154,7 +165,10 @@ export function MarketingHubClient({
   // Danh sách đầy đủ (không lọc) để đổ vào ô lọc "Tài khoản" / "Nhân viên".
   useEffect(() => {
     clientApi<Overview>("/marketing-hub/overview")
-      .then((r) => setAllItems(r.items))
+      .then((r) => {
+        setAllItems(r.items);
+        setAllSplits(r.spend_splits);
+      })
       .catch(() => {});
     if (isAdmin) {
       clientApi<{ items: StaffOption[] }>("/account?page=1&page_size=100")
@@ -192,8 +206,12 @@ export function MarketingHubClient({
     }
   }
 
+  // Người phụ trách TKQC + người có chi phí theo mã MKT trong TKQC người khác.
   const owners = [
-    ...new Map(allItems.map((i) => [i.owner.id, i.owner.full_name])).entries(),
+    ...new Map([
+      ...allItems.map((i) => [i.owner.id, i.owner.full_name] as [string, string]),
+      ...allSplits.map((s) => [s.person.id, s.person.full_name] as [string, string]),
+    ]).entries(),
   ];
 
   return (
@@ -241,13 +259,25 @@ export function MarketingHubClient({
             ))}
           </Select>
         </Field>
+        {isAdmin && (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="ml-auto"
+            title="Tên chiến dịch có [MÃ] thì chi phí camp tính cho người có mã"
+            onClick={() => setShowMktCodes(true)}
+          >
+            Mã MKT
+          </Button>
+        )}
         {canConfig && (
           <>
             <Button
               type="button"
               size="xs"
               variant="outline"
-              className="ml-auto"
+              className={isAdmin ? "" : "ml-auto"}
               onClick={() => setShowThresholds(true)}
             >
               Ngưỡng giá số
@@ -268,7 +298,7 @@ export function MarketingHubClient({
               type="button"
               size="xs"
               variant="outline"
-              className={canConfig ? "" : "ml-auto"}
+              className={canConfig || isAdmin ? "" : "ml-auto"}
               disabled={busyId === "discover"}
               title="Quét lại token đã liên kết để thêm tài khoản quảng cáo mới"
               onClick={async () => {
@@ -539,6 +569,14 @@ export function MarketingHubClient({
       {showConnect && (
         <ConnectModal onClose={() => setShowConnect(false)} onDone={load} />
       )}
+      {showMktCodes && (
+        <MktCodesModal
+          onClose={() => {
+            setShowMktCodes(false);
+            void load();
+          }}
+        />
+      )}
       {showMktSources && (
         <MktSourcesModal onClose={() => setShowMktSources(false)} />
       )}
@@ -567,24 +605,38 @@ function costClass(cost: number | null, t: CostThresholds | null) {
   return "text-amber-600 font-medium";
 }
 
-function summarize(rows: AdItem[], count: number) {
-  const spend = rows.reduce((s, r) => s + (r.synced ? r.total_spend : 0), 0);
-  return { spend, count, cost: count > 0 ? spend / count : null };
-}
-
 /**
- * Bảng Hiệu quả Marketing: nhóm theo nhân viên phụ trách, mỗi nhân viên có dòng Tổng,
- * cuối bảng dòng Toàn công ty. Data không tách theo TKQC nên Số data / Giá số chỉ ở
- * dòng Tổng: Giá số = tổng chi ÷ số data (data up có Nguồn MKT gắn với các TKQC).
+ * Bảng Hiệu quả Marketing: nhóm theo nhân viên, mỗi nhân viên có dòng Tổng, cuối bảng dòng Toàn
+ * công ty. Chi phí theo spend_splits (2026-11-30): camp có "[MÃ]" tính cho người có mã — kể cả trong
+ * TKQC người khác phụ trách; camp không mã tính cho người phụ trách TKQC. Data không tách theo TKQC
+ * nên Số data / Giá số chỉ ở dòng Tổng.
  */
 function EfficiencyTable({ data }: { data: Overview }) {
-  const { items, cost_thresholds: thresholds } = data;
+  const { cost_thresholds: thresholds } = data;
   const [hideDie, setHideDie] = useState(false);
-  const byOwner = new Map<string, AdItem[]>();
-  for (const i of items)
-    byOwner.set(i.owner.id, [...(byOwner.get(i.owner.id) ?? []), i]);
-  const groups = [...byOwner.values()];
-  const company = summarize(items, data.data_total);
+  const itemById = new Map(data.items.map((i) => [i.id, i]));
+  const byPerson = new Map<
+    string,
+    { person: SpendSplit["person"]; rows: { item: AdItem; spend: number }[] }
+  >();
+  for (const s of data.spend_splits) {
+    const item = itemById.get(s.ad_account_id);
+    if (!item) continue;
+    const g = byPerson.get(s.person.id) ?? { person: s.person, rows: [] };
+    g.rows.push({ item, spend: s.spend });
+    byPerson.set(s.person.id, g);
+  }
+  const groups = [...byPerson.values()].sort((a, b) =>
+    a.person.full_name.localeCompare(b.person.full_name, "vi"),
+  );
+  const summarize = (rows: { item: AdItem; spend: number }[], count: number) => {
+    const spend = rows.reduce((s, r) => s + (r.item.synced ? r.spend : 0), 0);
+    return { spend, count, cost: count > 0 ? spend / count : null };
+  };
+  const company = summarize(
+    groups.flatMap((g) => g.rows),
+    data.data_total,
+  );
   const td = "border border-slate-200 px-3 py-2";
 
   const totalCells = (s: ReturnType<typeof summarize>) => (
@@ -631,15 +683,16 @@ function EfficiencyTable({ data }: { data: Overview }) {
             </tr>
           </thead>
           <tbody>
-            {groups.map((rows) => {
+            {groups.map(({ person, rows }) => {
               // Ẩn die ads chỉ ẩn dòng TKQC; dòng Tổng vẫn tính đủ (chi tiêu đã tiêu là thật).
               const visible = hideDie
-                ? rows.filter((r) => r.account_health !== "die")
+                ? rows.filter((r) => r.item.account_health !== "die")
                 : rows;
               return (
-                <Fragment key={rows[0].owner.id}>
-                  {visible.map((i, idx) => {
+                <Fragment key={person.id}>
+                  {visible.map(({ item: i, spend }, idx) => {
                     const off = i.status === "disconnected";
+                    const othersAccount = i.owner.id !== person.id;
                     return (
                       <tr key={i.id}>
                         {idx === 0 && (
@@ -647,10 +700,17 @@ function EfficiencyTable({ data }: { data: Overview }) {
                             rowSpan={visible.length + 1}
                             className={`${td} text-center align-middle font-medium`}
                           >
-                            {i.owner.full_name}
+                            {person.full_name}
                           </td>
                         )}
-                        <td className={td}>{i.name}</td>
+                        <td className={td}>
+                          {i.name}
+                          {othersAccount && (
+                            <span className="block text-xs text-slate-400">
+                              TKQC của {i.owner.full_name}
+                            </span>
+                          )}
+                        </td>
                         <td className={td}>{PLATFORM_LABEL[i.platform]}</td>
                         <td className={`${td} text-right`}>
                           {!i.mkt_source && (
@@ -660,7 +720,7 @@ function EfficiencyTable({ data }: { data: Overview }) {
                           )}
                         </td>
                         <td className={`${td} text-right`}>
-                          {i.synced ? vnd(i.total_spend) : "—"}
+                          {i.synced ? vnd(spend) : "—"}
                         </td>
                         <td className={`${td} text-right`}>
                           <BalanceCell value={i.balance} />
@@ -696,23 +756,20 @@ function EfficiencyTable({ data }: { data: Overview }) {
                   <tr className="bg-amber-50/70 font-medium">
                     {visible.length === 0 && (
                       <td className={`${td} font-medium`}>
-                        {rows[0].owner.full_name}
+                        {person.full_name}
                       </td>
                     )}
                     <td className={`${td} text-center`} colSpan={2}>
                       Tổng
                     </td>
                     {totalCells(
-                      summarize(
-                        rows,
-                        data.data_by_owner[rows[0].owner.id] ?? 0,
-                      ),
+                      summarize(rows, data.data_by_owner[person.id] ?? 0),
                     )}
                   </tr>
                 </Fragment>
               );
             })}
-            {items.length > 0 && (
+            {groups.length > 0 && (
               <tr className="bg-slate-100 font-semibold">
                 <td className={`${td} text-center`} colSpan={3}>
                   Toàn công ty
@@ -720,7 +777,7 @@ function EfficiencyTable({ data }: { data: Overview }) {
                 {totalCells(company)}
               </tr>
             )}
-            {items.length === 0 && (
+            {groups.length === 0 && (
               <tr>
                 <td
                   colSpan={9}
@@ -733,7 +790,107 @@ function EfficiencyTable({ data }: { data: Overview }) {
           </tbody>
         </table>
       </div>
+      {data.untagged_campaigns.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <p className="font-medium">
+            Chiến dịch chưa có mã nhân viên trong TKQC dùng chung (đang tính cho
+            người phụ trách TKQC) — đặt tên kiểu “[MÃ] Tên camp”:
+          </p>
+          <ul className="mt-1 list-disc pl-5">
+            {data.untagged_campaigns.map((u) => (
+              <li key={`${u.ad_account_id}|${u.campaign_name}`}>
+                {u.campaign_name || "(không tên)"} —{" "}
+                {itemById.get(u.ad_account_id)?.name ?? ""} · {vnd(u.spend)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Mã MKT của nhân viên (2026-11-30): tên chiến dịch có "[MÃ]" → chi phí camp tính cho người đó. */
+function MktCodesModal({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<
+    { id: string; full_name: string; role: string; mkt_code: string | null }[] | null
+  >(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    clientApi<NonNullable<typeof rows>>("/marketing-hub/mkt-codes")
+      .then((r) => {
+        setRows(r);
+        setDraft(Object.fromEntries(r.map((x) => [x.id, x.mkt_code ?? ""])));
+      })
+      .catch((e) => toast.error(errorText(e)));
+  }, [toast]);
+
+  async function save() {
+    if (!rows) return;
+    const changed = rows.filter(
+      (r) => (draft[r.id] ?? "").trim().toUpperCase() !== (r.mkt_code ?? ""),
+    );
+    if (!changed.length) return onClose();
+    setBusy(true);
+    try {
+      await clientApi("/marketing-hub/mkt-codes", {
+        method: "PUT",
+        body: JSON.stringify({
+          items: changed.map((r) => ({
+            account_id: r.id,
+            mkt_code: draft[r.id]?.trim() || null,
+          })),
+        }),
+      });
+      toast.success("Đã lưu mã MKT");
+      onClose();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="Mã nhân viên MKT"
+      description="Đặt tên chiến dịch kiểu “[MÃ] Tên camp” — chi phí camp đó tính cho người có mã, kể cả chạy trong TKQC người khác. Camp không có mã tính cho người phụ trách TKQC."
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button type="button" disabled={busy || !rows} onClick={() => void save()}>
+            {busy ? "Đang lưu…" : "Lưu"}
+          </Button>
+        </>
+      }
+    >
+      {!rows ? (
+        <p className="text-sm text-slate-500">Đang tải…</p>
+      ) : (
+        <div className="max-h-96 space-y-1.5 overflow-y-auto">
+          {rows.map((r) => (
+            <div key={r.id} className="flex items-center gap-2 text-sm">
+              <span className="flex-1 truncate">{r.full_name}</span>
+              <Input
+                uiSize="xs"
+                className="w-32! uppercase"
+                maxLength={10}
+                placeholder="VD: HUONG"
+                value={draft[r.id] ?? ""}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, [r.id]: e.target.value }))
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
   );
 }
 

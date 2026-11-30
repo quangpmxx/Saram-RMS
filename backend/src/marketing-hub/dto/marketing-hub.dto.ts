@@ -80,3 +80,19 @@ export class MarketingPeriodQueryDto {
   /** Như count_by ở Dashboard: "person" = gộp trùng SĐT + tên (lọc theo tháng), trống = đếm dòng. */
   @IsOptional() @IsIn(['person', 'row']) count_by?: 'person' | 'row';
 }
+
+export class MktCodeItemDto {
+  @IsUUID('4') account_id: string;
+
+  /** Trống/null = bỏ mã. */
+  @IsOptional() @IsString() @MaxLength(20) mkt_code?: string | null;
+}
+
+/** Đặt mã MKT cho nhân viên (chỉ các dòng gửi lên). */
+export class SaveMktCodesDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => MktCodeItemDto)
+  items: MktCodeItemDto[];
+}
