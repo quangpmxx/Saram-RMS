@@ -305,6 +305,10 @@ interface PancakePostItem {
   lead_count: number;
   is_selected: boolean;
   up_note: string | null;
+  /** Vài trăm chữ đầu + ảnh thu nhỏ của bài (lấy từ Pancake; có thể trống). */
+  message: string | null;
+  thumbnail: string | null;
+  posted_at: string | null;
 }
 
 /** Gom bài theo page (page xếp theo tên, bài giữ thứ tự từ server). */
@@ -321,6 +325,57 @@ function groupByPage(posts: PancakePostItem[]) {
 }
 
 const postLink = (postId: string) => `https://www.facebook.com/${postId}`;
+
+/**
+ * Ảnh thu nhỏ + 2 dòng đầu bài + ngày đăng + link Xem bài (yêu cầu người dùng 2026-11-30: trước
+ * chỉ có "Bài 1 ↗", khó biết bài nào).
+ */
+function PostPreview({ post }: { post: PancakePostItem }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+      {post.thumbnail ? (
+        // eslint-disable-next-line @next/next/no-img-element -- ảnh ngoài (Pancake), không qua next/image
+        <img
+          src={post.thumbnail}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="size-12 shrink-0 rounded-md bg-slate-100 object-cover"
+        />
+      ) : (
+        <div className="size-12 shrink-0 rounded-md bg-slate-100" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p
+          className="line-clamp-2 text-xs leading-snug text-slate-700"
+          title={post.message ?? undefined}
+        >
+          {post.message || (
+            <span className="text-slate-400">(Không có nội dung chữ)</span>
+          )}
+        </p>
+        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+          {post.posted_at && (
+            <span>
+              {new Date(post.posted_at).toLocaleDateString("vi-VN", {
+                timeZone: "Asia/Ho_Chi_Minh",
+              })}
+            </span>
+          )}
+          <a
+            href={postLink(post.post_id)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            Xem bài ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Ghi chú khi up số theo bài: chỉ hiện bài đã chọn (nút "Chọn bài viết"), gom theo page — bấm
@@ -441,18 +496,10 @@ function PancakePostsTable({
                   <td className={td} />
                 </tr>,
                 ...(isOpen
-                  ? g.posts.map((p, idx) => (
+                  ? g.posts.map((p) => (
                       <tr key={p.post_id}>
-                        <td className={`${td} !text-left pl-8`}>
-                          <a
-                            href={postLink(p.post_id)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-blue-600 hover:underline"
-                            title={p.post_id}
-                          >
-                            Bài {idx + 1} ↗
-                          </a>
+                        <td className={`${td} min-w-72 max-w-md pl-8`}>
+                          <PostPreview post={p} />
                         </td>
                         <td className={td}>{num(p.message_count)}</td>
                         <td className={td}>{num(p.phone_count)}</td>
@@ -576,18 +623,11 @@ function SelectPostsModal({
                         checked={picked.has(p.post_id)}
                         onChange={() => flip(p.post_id)}
                       />
-                      <a
-                        href={postLink(p.post_id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0 text-blue-600 hover:underline"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        Xem bài ↗
-                      </a>
-                      <span className="flex-1 text-xs text-slate-500">
-                        {num(p.message_count)} khách nhắn · {num(p.phone_count)} để lại
-                        SĐT · {num(p.lead_count)} data
+                      <PostPreview post={p} />
+                      <span className="w-24 shrink-0 text-right text-[11px] leading-snug text-slate-500">
+                        {num(p.message_count)} khách nhắn
+                        <br />
+                        {num(p.phone_count)} SĐT · {num(p.lead_count)} data
                       </span>
                       {p.up_note && (
                         <span

@@ -100,3 +100,27 @@ export async function listConversationsInRange(
   });
   return { total: r.total ?? 0, conversations: r.conversations ?? [] };
 }
+
+/** Bài đăng của page (nội dung + ảnh thu nhỏ). */
+export interface PancakePost {
+  id: string;
+  message?: string | null;
+  inserted_at?: string;
+  attachments?: { data?: { url?: string | null }[] | null } | null;
+}
+
+/** Bài đăng trong khoảng [since, until] (giây Unix), 30 bài/trang, page_number từ 1. */
+export async function listPagePosts(
+  pageId: string,
+  token: string,
+  since: number,
+  until: number,
+  pageNumber: number,
+): Promise<{ total: number; posts: PancakePost[] }> {
+  const r = await call<{ total?: number; posts?: PancakePost[] }>(
+    `/v1/pages/${pageId}/posts`,
+    token,
+    { since, until, page_number: pageNumber, page_size: 30 },
+  );
+  return { total: r.total ?? 0, posts: r.posts ?? [] };
+}

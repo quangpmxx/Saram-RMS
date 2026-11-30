@@ -20,6 +20,7 @@ import {
   PancakeApiError,
   PancakeConversation,
   listConversationsInRange,
+  listPagePosts,
   listRecentConversations,
   parsePancakeTime,
 } from './pancake.client';
@@ -36,6 +37,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BASELINE_DAYS = 30;
 const MAX_BASELINE_PAGES = 60;
 const MAX_POLL_PAGES = 10;
+/** Nội dung + ảnh bài lấy từ Pancake, giữ trong bộ nhớ 15 phút (365 ngày gần nhất, tối đa 300 bài/page). */
+const POST_INFO_TTL_MS = 15 * 60 * 1000;
+const POST_INFO_DAYS = 365;
+const MAX_POST_PAGES = 10;
+
+type PostInfo = {
+  message: string;
+  thumbnail: string | null;
+  posted_at: string | null;
+};
 const vnToday = () =>
   new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const vnDaysAgo = (n: number) =>
@@ -55,6 +66,10 @@ export class PancakeService {
   private polling = false;
   private readonly syncing = new Set<string>();
   private readonly postBackfilled = new Set<string>();
+  private readonly postInfoCache = new Map<
+    string,
+    { at: number; posts: Map<string, PostInfo> }
+  >();
   private facebookSourceId: string | null = null;
 
   constructor(
@@ -343,6 +358,7 @@ export class PancakeService {
       ...convPages.map((c) => [c.postId!, c.pancakePageId] as [string, string]),
     ]);
     const pageName = new Map(pages.map((p) => [p.id, p.name]));
+    const info = await this.postInfo([...new Set(postPage.values())]);
     const items = postIds
       .filter((id) => pageName.has(postPage.get(id) ?? ''))
       .map((id) => ({
@@ -353,6 +369,9 @@ export class PancakeService {
         lead_count: leads.get(id) ?? 0,
         is_selected: noteMap.get(id)?.isSelected ?? false,
         up_note: noteMap.get(id)?.upNote ?? null,
+        message: info.get(id)?.message ?? null,
+        thumbnail: info.get(id)?.thumbnail ?? null,
+        posted_at: info.get(id)?.posted_at ?? null,
       }))
       .sort(
         (a, b) =>
@@ -361,6 +380,56 @@ export class PancakeService {
           a.page.name.localeCompare(b.page.name),
       );
     return { from: f, to: t, items };
+  }
+
+  /**
+   * Nội dung (vài trăm chữ đầu) + ảnh thu nhỏ của bài, để chọn bài dễ hơn (yêu cầu người dùng
+   * 2026-11-30). Lỗi Pancake không làm hỏng danh sách — chỉ thiếu nội dung/ảnh.
+   */
+  private async postInfo(pageIds: string[]): Promise<Map<string, PostInfo>> {
+    const out = new Map<string, PostInfo>();
+    const pages = await this.prisma.pancakePage.findMany({
+      where: {
+        id: { in: pageIds },
+        status: { not: 'disconnected' },
+        encryptedToken: { not: null },
+      },
+      select: { id: true, pageId: true, encryptedToken: true },
+    });
+    await Promise.all(
+      pages.map(async (p) => {
+        let cached = this.postInfoCache.get(p.id);
+        if (!cached || Date.now() - cached.at > POST_INFO_TTL_MS) {
+          try {
+            const token = decryptToken(p.encryptedToken!, this.tokenKey());
+            const until = Math.floor(Date.now() / 1000);
+            const since = until - POST_INFO_DAYS * 86400;
+            const posts = new Map<string, PostInfo>();
+            for (let n = 1; n <= MAX_POST_PAGES; n++) {
+              const r = await listPagePosts(p.pageId, token, since, until, n);
+              for (const post of r.posts) {
+                posts.set(post.id, {
+                  message: (post.message ?? '').trim().slice(0, 300),
+                  thumbnail: post.attachments?.data?.[0]?.url ?? null,
+                  posted_at: post.inserted_at
+                    ? parsePancakeTime(post.inserted_at).toISOString()
+                    : null,
+                });
+              }
+              if (r.posts.length === 0 || posts.size >= r.total) break;
+            }
+            cached = { at: Date.now(), posts };
+            this.postInfoCache.set(p.id, cached);
+          } catch (e) {
+            this.logger.warn(
+              `Không lấy được nội dung bài của page ${p.id}: ${String(e)}`,
+            );
+          }
+        }
+        for (const [id, v] of cached?.posts ?? []) out.set(id, v);
+      }),
+    );
+    return out;
   }
 
   // ── Thống kê theo page ───────────────────────────────────────────────────
