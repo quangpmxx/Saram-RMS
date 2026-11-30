@@ -243,36 +243,42 @@ export async function fetchAdInfo(
   };
 }
 
-export interface FbCampaignDailySpend {
+export interface FbAdsetDailySpend {
   date: string;
   campaignId: string;
   campaignName: string;
+  adsetId: string;
+  adsetName: string;
   spend: number;
 }
 
-/** Chi tiêu theo chiến dịch theo ngày (since/until YYYY-MM-DD) — chia chi phí theo mã MKT trong tên camp. */
-export async function fetchCampaignDailySpend(
+/** Chi tiêu theo ad set theo ngày (since/until YYYY-MM-DD) — giá số ad set + chia chi phí theo mã MKT trong tên camp. */
+export async function fetchAdsetDailySpend(
   token: string,
   externalId: string,
   since: string,
   until: string,
-): Promise<FbCampaignDailySpend[]> {
+): Promise<FbAdsetDailySpend[]> {
   const range = encodeURIComponent(JSON.stringify({ since, until }));
   const rows = await getAll<{
     date_start: string;
     campaign_id?: string;
     campaign_name?: string;
+    adset_id?: string;
+    adset_name?: string;
     spend?: string;
   }>(
-    `${GRAPH}/act_${externalId}/insights?level=campaign&fields=campaign_id,campaign_name,spend&time_increment=1&time_range=${range}&limit=500`,
+    `${GRAPH}/act_${externalId}/insights?level=adset&fields=campaign_id,campaign_name,adset_id,adset_name,spend&time_increment=1&time_range=${range}&limit=500`,
     token,
   );
   return rows
-    .filter((r) => r.campaign_id)
+    .filter((r) => r.adset_id)
     .map((r) => ({
       date: r.date_start,
-      campaignId: r.campaign_id!,
+      campaignId: r.campaign_id ?? '',
       campaignName: (r.campaign_name ?? '').slice(0, 255),
+      adsetId: r.adset_id!,
+      adsetName: (r.adset_name ?? '').slice(0, 255),
       spend: Number(r.spend ?? 0),
     }));
 }

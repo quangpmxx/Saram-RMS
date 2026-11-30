@@ -26,8 +26,8 @@ import {
   fetchAdsetStatuses,
   setAdsetStatus,
   fetchDailySpend,
-  fetchCampaignDailySpend,
-  FbCampaignDailySpend,
+  fetchAdsetDailySpend,
+  FbAdsetDailySpend,
   listAdAccounts,
 } from './facebook-ads.client';
 import {
@@ -232,19 +232,18 @@ export class MarketingHubService implements OnApplicationBootstrap {
           since,
           vnToday(),
         );
-        // Chi tiêu theo chiến dịch (chia TKQC dùng chung theo mã MKT, 2026-11-30). Chưa có lần nào →
+        // Chi tiêu theo ad set (giá số ad set + chia TKQC dùng chung theo mã MKT, 2026-11-30). Chưa có lần nào →
         // lấy 30 ngày. Lỗi riêng phần này không làm hỏng đồng bộ (thiếu thì tính cho người phụ trách).
-        const hasCampaignRows =
-          await this.prisma.adSpendCampaignDaily.findFirst({
-            where: { adAccountId: id },
-            select: { id: true },
-          });
+        const hasCampaignRows = await this.prisma.adSpendAdsetDaily.findFirst({
+          where: { adAccountId: id },
+          select: { id: true },
+        });
         const campaignSince = vnDaysAgo(
           hasCampaignRows ? RESYNC_DAYS : FIRST_SYNC_DAYS,
         );
-        let campaignRows: FbCampaignDailySpend[] | null = null;
+        let campaignRows: FbAdsetDailySpend[] | null = null;
         try {
-          campaignRows = await fetchCampaignDailySpend(
+          campaignRows = await fetchAdsetDailySpend(
             token,
             account.externalId,
             campaignSince,
@@ -252,7 +251,7 @@ export class MarketingHubService implements OnApplicationBootstrap {
           );
         } catch (e) {
           this.logger.warn(
-            `Không lấy được chi tiêu theo chiến dịch của TKQC ${id}: ${String(e)}`,
+            `Không lấy được chi tiêu theo ad set của TKQC ${id}: ${String(e)}`,
           );
         }
         const health = await fetchAccountHealth(token, account.externalId);
@@ -265,18 +264,20 @@ export class MarketingHubService implements OnApplicationBootstrap {
               null);
         const campaignOps = campaignRows
           ? [
-              this.prisma.adSpendCampaignDaily.deleteMany({
+              this.prisma.adSpendAdsetDaily.deleteMany({
                 where: {
                   adAccountId: id,
                   date: { gte: new Date(campaignSince) },
                 },
               }),
-              this.prisma.adSpendCampaignDaily.createMany({
+              this.prisma.adSpendAdsetDaily.createMany({
                 data: campaignRows.map((c) => ({
                   adAccountId: id,
                   date: new Date(c.date),
                   campaignId: c.campaignId,
                   campaignName: c.campaignName,
+                  adsetId: c.adsetId,
+                  adsetName: c.adsetName,
                   spend: c.spend,
                 })),
                 skipDuplicates: true,
@@ -903,7 +904,7 @@ export class MarketingHubService implements OnApplicationBootstrap {
         where: { adAccountId: { in: accountIds }, date: dateRange },
         select: { adAccountId: true, date: true, spend: true },
       }),
-      this.prisma.adSpendCampaignDaily.findMany({
+      this.prisma.adSpendAdsetDaily.findMany({
         where: { adAccountId: { in: accountIds }, date: dateRange },
         select: {
           adAccountId: true,
@@ -1279,8 +1280,55 @@ export class MarketingHubService implements OnApplicationBootstrap {
         green: r.green,
         closed: r.closed,
       }));
-    const { accounts, adsetStatus } = await this.adsetStatuses(items, user);
-    return { from, to, items, accounts, adset_status: adsetStatus };
+    // Giá số (2026-11-30): chi tiêu ad set / TKQC trong kỳ. Ad set chưa có số theo ad set (trước lần
+    // đồng bộ đầu sau khi có bảng) → không trả, UI hiện "—".
+    const dateRange = { gte: new Date(from), lte: new Date(to) };
+    const accIds = [
+      ...new Set(
+        items.map((i) => i.account?.id).filter((id): id is string => !!id),
+      ),
+    ];
+    const adsetIds = [
+      ...new Set(
+        items.map((i) => i.adset_id).filter((id): id is string => !!id),
+      ),
+    ];
+    const [{ accounts, adsetStatus }, adsetSpends, accountSpends, thresholds] =
+      await Promise.all([
+        this.adsetStatuses(items, user),
+        (async (): Promise<[string, number][]> =>
+          adsetIds.length
+            ? (
+                await this.prisma.adSpendAdsetDaily.groupBy({
+                  by: ['adsetId'],
+                  where: { adsetId: { in: adsetIds }, date: dateRange },
+                  _sum: { spend: true },
+                })
+              ).map((s) => [s.adsetId, Number(s._sum.spend ?? 0)])
+            : [])(),
+        (async (): Promise<[string, number][]> =>
+          accIds.length
+            ? (
+                await this.prisma.adSpendDaily.groupBy({
+                  by: ['adAccountId'],
+                  where: { adAccountId: { in: accIds }, date: dateRange },
+                  _sum: { spend: true },
+                })
+              ).map((s) => [s.adAccountId, Number(s._sum.spend ?? 0)])
+            : [])(),
+        this.getCostThresholds(),
+      ]);
+    return {
+      from,
+      to,
+      items,
+      accounts,
+      adset_status: adsetStatus,
+      /** Chi tiêu trong kỳ theo ad set / theo TKQC (VNĐ) — tính Giá số = chi tiêu ÷ số data. */
+      adset_spend: Object.fromEntries(adsetSpends),
+      account_spend: Object.fromEntries(accountSpends),
+      cost_thresholds: thresholds,
+    };
   }
 
   /** Được bật/tắt ad set của TKQC: quyền mkt.toggle_adset + là người phụ trách (hoặc có quyền gán người phụ trách). */

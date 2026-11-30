@@ -162,7 +162,7 @@ describe('MarketingHubService', () => {
         ]),
       },
       adSpendDaily: { findMany: jest.fn().mockResolvedValue([]) },
-      adSpendCampaignDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      adSpendAdsetDaily: { findMany: jest.fn().mockResolvedValue([]) },
       account: { findMany: jest.fn().mockResolvedValue([]) },
       pancakeConversation: { findMany: jest.fn().mockResolvedValue([]) },
       lead: { count: jest.fn().mockResolvedValue(7) },
@@ -228,7 +228,7 @@ describe('MarketingHubService', () => {
         ]),
       },
       adSpendDaily: { findMany: jest.fn().mockResolvedValue([]) },
-      adSpendCampaignDaily: { findMany: jest.fn().mockResolvedValue([]) },
+      adSpendAdsetDaily: { findMany: jest.fn().mockResolvedValue([]) },
       account: { findMany: jest.fn().mockResolvedValue([]) },
       pancakeConversation: { findMany: jest.fn().mockResolvedValue([]) },
       lead: { count: jest.fn().mockResolvedValue(0), groupBy },
@@ -283,7 +283,7 @@ describe('MarketingHubService', () => {
           },
         ]),
       },
-      adSpendCampaignDaily: {
+      adSpendAdsetDaily: {
         findMany: jest.fn().mockResolvedValue([
           {
             adAccountId: 'a',
@@ -471,7 +471,15 @@ describe('MarketingHubService.campaignData', () => {
         row('u1', null, 2),
         row('u2', 'c2', 4),
       ]);
-    const service = build({ $queryRaw: queryRaw });
+    const adsetGroupBy = jest
+      .fn()
+      .mockResolvedValue([{ adsetId: 'c1', _sum: { spend: 500000 } }]);
+    const service = build({
+      $queryRaw: queryRaw,
+      adSpendAdsetDaily: { groupBy: adsetGroupBy },
+      adSpendDaily: { groupBy: jest.fn().mockResolvedValue([]) },
+      mktCostThreshold: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
     const all = await service.campaignData(
       { from: '2026-11-01', to: '2026-11-02' },
       viewer,
@@ -489,6 +497,12 @@ describe('MarketingHubService.campaignData', () => {
       green: 3,
       closed: 0,
     });
+    // Giá số: chi tiêu ad set trong kỳ (chỉ hỏi các ad set có trong bảng).
+    expect(adsetGroupBy.mock.calls[0][0].where.adsetId).toEqual({
+      in: ['c1', 'c2'],
+    });
+    expect(all.adset_spend).toEqual({ c1: 500000 });
+    expect(all.account_spend).toEqual({});
     const one = await service.campaignData(
       { from: '2026-11-01', to: '2026-11-02', owner_id: 'u2' },
       viewer,

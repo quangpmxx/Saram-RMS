@@ -920,6 +920,10 @@ type CampaignData = {
     string,
     { status: string | null; effective_status: string | null }
   >;
+  /** Chi tiêu trong kỳ theo ad set / TKQC — Giá số = chi tiêu ÷ số data (2026-11-30). */
+  adset_spend: Record<string, number>;
+  account_spend: Record<string, number>;
+  cost_thresholds: CostThresholds | null;
 };
 
 type CampaignGroup = {
@@ -1101,6 +1105,26 @@ function CampaignDataTable({
       <td className={`${td} text-slate-600`}>{num(sumOf(list, "closed"))}</td>
     </>
   );
+  // Giá số = chi tiêu ÷ số data; chưa có chi tiêu (không qua quảng cáo, chưa rõ TKQC, ad set chưa có
+  // số theo ad set) → "—". Tô màu theo Ngưỡng giá số như bảng Hiệu quả Marketing.
+  const costCell = (spend: number | undefined, count: number) => {
+    const cost = spend !== undefined && count > 0 ? spend / count : null;
+    return (
+      <td
+        className={`${td} text-right ${costClass(cost, data?.cost_thresholds ?? null)}`}
+        title={spend !== undefined ? `Chi tiêu: ${vnd(spend)}` : undefined}
+      >
+        {cost === null ? "—" : vnd(cost)}
+      </td>
+    );
+  };
+  const groupSpend = (g: CampaignGroup) =>
+    g.accountId ? data?.account_spend[g.accountId] : undefined;
+  const rowSpend = (g: CampaignGroup, r: CampaignRow) =>
+    g.kind === "account" && r.adset_id ? data?.adset_spend[r.adset_id] : undefined;
+  const accountGroups = groups.filter((g) => g.kind === "account");
+  const totalSpend = accountGroups.reduce((s, g) => s + (groupSpend(g) ?? 0), 0);
+  const totalAdData = accountGroups.reduce((s, g) => s + sumOf(g.rows, "total"), 0);
 
   function rowLabel(g: CampaignGroup, r: CampaignRow) {
     if (g.kind === "manual") return r.owner.full_name;
@@ -1162,6 +1186,7 @@ function CampaignDataTable({
               <th className={td}>Vàng</th>
               <th className={td}>Xanh</th>
               <th className={td}>Đóng</th>
+              <th className={td}>Giá số</th>
               <th className={td}>Bật/tắt</th>
             </tr>
           </thead>
@@ -1196,6 +1221,7 @@ function CampaignDataTable({
                       )}
                     </td>
                     {countCells(g.rows)}
+                    {costCell(groupSpend(g), sumOf(g.rows, "total"))}
                     <td className={td} />
                   </tr>
                   {isOpen &&
@@ -1213,6 +1239,7 @@ function CampaignDataTable({
                           </span>
                         </td>
                         {countCells([r])}
+                        {costCell(rowSpend(g, r), r.total)}
                         <td className={td}>{switchCell(g, r)}</td>
                       </tr>
                     ))}
@@ -1223,13 +1250,14 @@ function CampaignDataTable({
               <tr className="bg-slate-100 font-semibold">
                 <td className={td}>Tổng cộng</td>
                 {countCells(rows)}
+                {costCell(accountGroups.length ? totalSpend : undefined, totalAdData)}
                 <td className={td} />
               </tr>
             )}
             {(rows === null || rows.length === 0) && (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-3 py-8 text-center text-slate-400"
                 >
                   {error ??
