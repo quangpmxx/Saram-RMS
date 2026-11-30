@@ -807,6 +807,8 @@ export interface CheckinRecord {
   /** Phút đi muộn (0 = đúng giờ, null = chưa đặt giờ đi làm) — 2026-11-30. */
   late_minutes?: number | null;
   ip_address: string | null;
+  /** Mã thiết bị (2026-11-30) — trùng giữa 2 người cùng ngày = nghi check in hộ. */
+  device_id?: string | null;
   user_agent: string | null;
   device: string | null;
   operating_system: string | null;
@@ -930,7 +932,9 @@ export interface AppNotification {
     | "labor_bonus_paid"
     /** Marketing (2026-11-18): số dư giới hạn chi tiêu TKQC tụt dưới mốc — mở trang Marketing. */
     | "ad_balance_low"
-    | "callback_missed_report";
+    | "callback_missed_report"
+    /** 22h30 hằng ngày (2026-11-30): báo Admin/Quản lý số người đi muộn hôm nay — mở trang Phạt đi muộn. */
+    | "late_checkin_report";
   channel: string;
   /** Dự án phụ — nâng cấp toàn diện: nội dung tự soạn khi type=admin_message, null với 2 loại nhắc lịch cũ. */
   content: string | null;

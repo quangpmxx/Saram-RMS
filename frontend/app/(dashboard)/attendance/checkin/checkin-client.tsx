@@ -14,6 +14,25 @@ import { Field, Input } from "@/components/ui/form";
 import { useSetPageTitle } from "@/lib/page-title-context";
 import { useToast } from "@/lib/toast-context";
 
+/**
+ * Mã thiết bị (2026-11-30): IP công cộng trùng cho mọi máy chung wifi nên không
+ * dùng bắt check in hộ được. Trình duyệt tự tạo 1 mã ngẫu nhiên và nhớ lại
+ * (giữ cả khi đăng xuất/đổi tài khoản) — 2 người cùng mã trong 1 ngày = nghi check in hộ.
+ */
+const DEVICE_ID_KEY = "saram_device_id";
+function getDeviceId(): string | undefined {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id || !/^[A-Za-z0-9-]{8,64}$/.test(id)) {
+      id = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return undefined;
+  }
+}
+
 function formatDate(date: Date): string {
   return date.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 }
@@ -173,6 +192,7 @@ export function CheckinClient({ user }: { user: Account }) {
           longitude: coords.longitude,
           accuracy: coords.accuracy,
           resolved_address: resolvedAddress ?? undefined,
+          device_id: getDeviceId(),
         }),
       });
       setStatus((prev) => ({

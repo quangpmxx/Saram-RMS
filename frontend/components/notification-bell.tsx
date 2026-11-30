@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
+  AlarmClock,
   Gift,
   Bell,
   Bus,
@@ -58,6 +59,7 @@ const TYPE_LABEL: Record<AppNotification["type"], string> = {
   labor_bonus_paid: "Thưởng lao động",
   ad_balance_low: "Số dư TKQC sắp hết",
   callback_missed_report: "Sale quên gọi lại hôm nay",
+  late_checkin_report: "Đi muộn hôm nay",
 };
 
 const STATUS_LABEL: Record<AppNotification["status"], string> = {
@@ -99,6 +101,7 @@ const TOAST_DURATION_MS: Record<AppNotification["type"], number> = {
   labor_bonus_paid: 30_000,
   ad_balance_low: 60_000,
   callback_missed_report: 60_000,
+  late_checkin_report: 60_000,
 };
 
 function formatDateTime(value: string): string {
@@ -161,6 +164,7 @@ function notificationTarget(n: AppNotification): string | null {
   if (n.type === "website_contact") return "/website-contacts";
   if (n.type === "ad_balance_low") return "/marketing-hub";
   if (n.type === "callback_missed_report") return "/calendar";
+  if (n.type === "late_checkin_report") return "/attendance?tab=penalty";
   // Media (2026-11-14): mở đúng công việc.
   if (n.type === "attendance_sheet" || n.type === "labor_bonus_paid") {
     const link = (n.meta as unknown as { link?: string } | null | undefined)?.link;
@@ -188,6 +192,7 @@ function NotificationIcon({ type, className }: { type: AppNotification["type"]; 
   if (type === "website_contact") return <Globe className={className} strokeWidth={2} />;
   if (type === "ad_balance_low") return <Wallet className={className} strokeWidth={2} />;
   if (type === "labor_bonus_paid") return <Gift className={className} strokeWidth={2} />;
+  if (type === "late_checkin_report") return <AlarmClock className={className} strokeWidth={2} />;
   return <CalendarClock className={className} strokeWidth={2} />;
 }
 

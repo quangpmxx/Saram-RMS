@@ -33,6 +33,8 @@ export interface CheckinRecordResponseDto {
   /** Phút đi muộn (0 = đúng giờ, null = văn phòng chưa đặt giờ đi làm). */
   late_minutes: number | null;
   ip_address: string | null;
+  /** Mã thiết bị (2026-11-30) — trùng giữa 2 người cùng ngày = nghi check in hộ. */
+  device_id: string | null;
   user_agent: string | null;
   device: string | null;
   operating_system: string | null;

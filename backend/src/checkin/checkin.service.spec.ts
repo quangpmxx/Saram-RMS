@@ -144,6 +144,24 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
     expect(result.user_agent).toBe(CHROME_WINDOWS_UA);
   });
 
+  it('lưu mã thiết bị trình duyệt gửi lên (bắt trùng thiết bị thay cho trùng IP, 2026-11-30)', async () => {
+    prisma.checkinRecord.create.mockImplementation(({ data }) =>
+      Promise.resolve({ id: 'rec-1', ...data, createdAt: NOW }),
+    );
+
+    const result = await service.checkin(
+      {
+        ...createDto({ latitude: 10.0001, longitude: 106.0001 }),
+        device_id: 'dev-abc12345',
+      },
+      sale,
+      '203.0.113.5',
+      CHROME_WINDOWS_UA,
+    );
+
+    expect(result.device_id).toBe('dev-abc12345');
+  });
+
   describe('Chấm công phần mềm (2026-11-30)', () => {
     const echoCreate = () =>
       prisma.checkinRecord.create.mockImplementation(({ data }) =>

@@ -590,6 +590,7 @@ export function AttendanceClient({
     const tab = searchParams.get("tab");
     if (tab === "checkin") return canViewCheckin ? "checkin" : "manual";
     if (tab === "requests") return "requests";
+    if (tab === "penalty" && canViewPenalty) return "penalty";
     if (tab === "sheets" && canSendSheets) return "sheets";
     if (tab === "sheet" && !canSendSheets) return "sheet";
     return selfOnly ? "sheet" : "manual";
@@ -600,9 +601,10 @@ export function AttendanceClient({
   useEffect(() => {
     const tab = searchParams.get("tab");
     if (tab === "requests") queueMicrotask(() => setActiveTab("requests"));
+    else if (tab === "penalty" && canViewPenalty) queueMicrotask(() => setActiveTab("penalty"));
     else if (tab === "sheets" && canSendSheets) queueMicrotask(() => setActiveTab("sheets"));
     else if (tab === "sheet" && !canSendSheets) queueMicrotask(() => setActiveTab("sheet"));
-  }, [searchParams, canSendSheets]);
+  }, [searchParams, canSendSheets, canViewPenalty]);
 
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);

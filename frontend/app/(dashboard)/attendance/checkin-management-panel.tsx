@@ -244,18 +244,19 @@ export function CheckinManagementPanel({
   // Bấm tiêu đề "Giờ Check in" (yêu cầu người dùng 2026-10-30); chưa check in luôn ở cuối.
   const employees = sortRows(data?.employees ?? [], timeSort.order, (e) => e.checkin?.checked_in_at);
 
-  // Nghi vấn gian lận (yêu cầu trực tiếp người dùng, 2026-07-15): "2 tài
-  // khoản chấm công đều hiển thị chung 1 IP máy" (nhờ người đến trước Check
-  // in hộ) — đếm số nhân viên trùng IP trong danh sách ĐANG HIỂN THỊ (theo
-  // đúng bộ lọc ngày/nhóm/nhân viên hiện tại), IP nào >= 2 người thì tô đỏ.
-  const ipCounts = new Map<string, number>();
+  // Nghi vấn check in hộ: trước đây so trùng IP (2026-07-15) nhưng mọi máy
+  // chung wifi văn phòng có cùng IP công cộng → báo nhầm. Từ 2026-11-30 so
+  // trùng MÃ THIẾT BỊ (trình duyệt tự tạo và nhớ) trong danh sách đang hiển thị.
+  const namesByDevice = new Map<string, string[]>();
   for (const employee of employees) {
-    const ip = employee.checkin?.ip_address;
-    if (!ip) continue;
-    ipCounts.set(ip, (ipCounts.get(ip) ?? 0) + 1);
+    const deviceId = employee.checkin?.device_id;
+    if (!deviceId) continue;
+    namesByDevice.set(deviceId, [...(namesByDevice.get(deviceId) ?? []), employee.full_name]);
   }
-  function isDuplicateIp(ip: string | null | undefined): boolean {
-    return Boolean(ip && (ipCounts.get(ip) ?? 0) >= 2);
+  function sharedDeviceWith(employee: (typeof employees)[number]): string[] {
+    const deviceId = employee.checkin?.device_id;
+    if (!deviceId) return [];
+    return (namesByDevice.get(deviceId) ?? []).filter((n) => n !== employee.full_name);
   }
 
   return (
@@ -391,19 +392,21 @@ export function CheckinManagementPanel({
                       )}
                     </td>
                     <td className="px-4 py-2.5">
-                      {isDuplicateIp(employee.checkin?.ip_address) ? (
-                        <span className="flex items-center gap-1 font-semibold text-red-600" title="Trùng IP với nhân viên khác — nghi vấn Check in hộ">
-                          <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
-                          {employee.checkin?.ip_address}
-                        </span>
-                      ) : (
-                        <span className="text-slate-600">{employee.checkin?.ip_address ?? "—"}</span>
-                      )}
+                      <span className="text-slate-600">{employee.checkin?.ip_address ?? "—"}</span>
                     </td>
                     <td className="px-4 py-2.5 text-slate-600">
                       {employee.checkin
                         ? [employee.checkin.device, employee.checkin.operating_system, employee.checkin.browser].filter(Boolean).join(" · ") || "—"
                         : "—"}
+                      {sharedDeviceWith(employee).length > 0 && (
+                        <span
+                          className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-red-600"
+                          title="Cùng 1 thiết bị check in cho nhiều người trong ngày — nghi vấn Check in hộ"
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                          Trùng thiết bị với {sharedDeviceWith(employee).join(", ")}
+                        </span>
+                      )}
                     </td>
                     {isAdmin && (
                       <td className="px-4 py-2.5">

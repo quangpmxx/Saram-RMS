@@ -168,6 +168,7 @@ function toRecordResponse(record: {
   status: CheckinStatusValue;
   lateMinutes: number | null;
   ipAddress: string | null;
+  deviceId: string | null;
   userAgent: string | null;
   device: string | null;
   operatingSystem: string | null;
@@ -191,6 +192,7 @@ function toRecordResponse(record: {
     status: record.status,
     late_minutes: record.lateMinutes,
     ip_address: record.ipAddress,
+    device_id: record.deviceId,
     user_agent: record.userAgent,
     device: record.device,
     operating_system: record.operatingSystem,
@@ -217,6 +219,7 @@ function redactRecordResponse(
     company_latitude: null,
     company_longitude: null,
     ip_address: null,
+    device_id: null,
     user_agent: null,
     device: null,
     operating_system: null,
@@ -356,6 +359,7 @@ export class CheckinService {
           status,
           lateMinutes,
           ipAddress: requestIp ?? null,
+          deviceId: dto.device_id ?? null,
           userAgent: userAgent ?? null,
           device: parsedUa.device,
           operatingSystem: parsedUa.operatingSystem,

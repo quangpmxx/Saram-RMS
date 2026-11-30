@@ -2,6 +2,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -34,4 +35,9 @@ export class CreateCheckinDto {
   @IsString()
   @MaxLength(500)
   resolved_address?: string;
+
+  /** Mã thiết bị trình duyệt tự tạo và nhớ (2026-11-30) — để phát hiện 1 máy check in cho nhiều người. */
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9-]{8,64}$/)
+  device_id?: string;
 }
