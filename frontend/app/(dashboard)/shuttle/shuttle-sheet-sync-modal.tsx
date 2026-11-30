@@ -28,7 +28,7 @@ const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Có lỗ
 /**
  * Đồng bộ Danh sách đưa đón từ Google Sheet (yêu cầu người dùng 2026-11-10): mở ra là đọc sheet
  * + xem trước (thêm mới / cập nhật) → bấm Đồng bộ. Admin có thêm phần Cài đặt (link sheet + chìa
- * khoá robot). Dòng đã có: chỉ cập nhật cột thông tin, giữ Tình trạng đón + Kết quả PV. Ô nào
+ * khoá robot). Dòng đã có: cập nhật cột thông tin + Tình trạng đón + Kết quả PV (2026-11-30). Ô nào
  * không đối chiếu được (công ty, Sale, NV đưa đón…) thì để trống, không hỏi (người dùng 2026-11-10).
  */
 export function ShuttleSheetSyncModal({

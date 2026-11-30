@@ -80,9 +80,15 @@ describe('ShuttleSheetService — so sheet với phần mềm', () => {
     contractor: null,
     leadSource: null,
     note: null,
+    status: null,
+    interviewResult: null,
     ...over,
   });
-  const plan = (existing: unknown[], rows: ParsedRow[]) => {
+  const plan = (
+    existing: unknown[],
+    rows: ParsedRow[],
+    resultFromSheet = true,
+  ) => {
     const prisma = {
       shuttleRecord: { findMany: jest.fn().mockResolvedValue(existing) },
     };
@@ -97,7 +103,11 @@ describe('ShuttleSheetService — so sheet với phần mềm', () => {
     return (
       service as unknown as {
         plan: (
-          rows: { data: ParsedRow; driverRaw: string }[],
+          rows: {
+            data: ParsedRow;
+            driverRaw: string;
+            resultFromSheet: boolean;
+          }[],
           resolve: (raw: string) => string | null,
         ) => Promise<{
           creates: ParsedRow[];
@@ -106,7 +116,7 @@ describe('ShuttleSheetService — so sheet với phần mềm', () => {
         }>;
       }
     ).plan(
-      rows.map((data) => ({ data, driverRaw: 'Chuyền' })),
+      rows.map((data) => ({ data, driverRaw: 'Chuyền', resultFromSheet })),
       () => 'd1',
     );
   };
@@ -119,7 +129,7 @@ describe('ShuttleSheetService — so sheet với phần mềm', () => {
     expect(p.creates.map((c) => c.fullName)).toEqual(['Hoàng Thị Nguyệt']);
   });
 
-  it('dòng đã có → chỉ cập nhật cột thông tin sheet có giá trị, không đụng Tình trạng/Kết quả', async () => {
+  it('dòng đã có → cập nhật cột sheet có giá trị, cả Tình trạng + Kết quả', async () => {
     const p = await plan(
       [record({})],
       [
@@ -135,8 +145,61 @@ describe('ShuttleSheetService — so sheet với phần mềm', () => {
     expect(p.creates).toEqual([]);
     // companyId trên sheet trống → giữ 'c1' của phần mềm; giờ PV giống → không đổi.
     expect(p.updates).toEqual([
-      { id: 'r1', patch: { area: 'QV1', driverUserId: 'd1' } },
+      {
+        id: 'r1',
+        patch: {
+          area: 'QV1',
+          driverUserId: 'd1',
+          status: 'Đã đón',
+          interviewResult: 'Trượt PV',
+        },
+      },
     ]);
+  });
+
+  it('sheet Chưa đón được → đổi Tình trạng + xoá Kết quả cũ trên phần mềm', async () => {
+    const p = await plan(
+      [
+        record({
+          driverUserId: 'd1',
+          status: 'Đã đón',
+          interviewResult: 'Đỗ PV',
+        }),
+      ],
+      [row({ status: 'Chưa đón được' })],
+    );
+    expect(p.updates).toEqual([
+      { id: 'r1', patch: { status: 'Chưa đón được', interviewResult: null } },
+    ]);
+  });
+
+  it('sheet Đã đón + ô Kết quả trống → giữ Kết quả phần mềm (không đổi Trượt thành Đỗ)', async () => {
+    const p = await plan(
+      [
+        record({
+          driverUserId: 'd1',
+          status: 'Đã đón',
+          interviewResult: 'Trượt PV',
+        }),
+      ],
+      [row({ status: 'Đã đón', interviewResult: 'Đỗ PV' })],
+      false,
+    );
+    expect(p.updates).toEqual([]);
+  });
+
+  it('ô Tình trạng trên sheet trống → giữ nguyên Tình trạng + Kết quả phần mềm', async () => {
+    const p = await plan(
+      [
+        record({
+          driverUserId: 'd1',
+          status: 'Đã đón',
+          interviewResult: 'Đỗ PV',
+        }),
+      ],
+      [row({})],
+    );
+    expect(p.updates).toEqual([]);
   });
 
   it('không có gì khác → không cập nhật', async () => {

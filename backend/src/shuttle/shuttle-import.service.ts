@@ -62,6 +62,8 @@ export interface SheetRow {
   data: ParsedRow;
   /** Chữ ở cột NV đưa đón — ghép tài khoản lúc nhập theo bảng người dùng đã xác nhận. */
   driverRaw: string;
+  /** Ô Kết quả trên sheet có ghi chữ (không phải tự điền "Đỗ PV" vì để trống) — đồng bộ dòng đã có. */
+  resultFromSheet: boolean;
 }
 
 export interface SheetReport {
@@ -325,6 +327,7 @@ export class ShuttleImportService {
 
         rows.push({
           driverRaw,
+          resultFromSheet: !!resultRaw,
           data: {
             date,
             fullName,

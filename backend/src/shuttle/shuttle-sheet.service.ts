@@ -26,11 +26,12 @@ import {
   readTab,
 } from './google-sheets.client';
 import { ShuttleService } from './shuttle.service';
+import { SHUTTLE_STATUS_ATTENDED } from './dto/create-shuttle-option.dto';
 import type { SaveShuttleSheetConfigDto } from './dto/shuttle-sheet.dto';
 
 /**
- * Cột lấy theo sheet khi dòng ĐÃ CÓ trên phần mềm. Không có Tình trạng đón / Kết quả PV: 2 cột
- * này nhập trên phần mềm (người dùng 2026-11-10: "sheet chỉ để lên danh sách").
+ * Cột lấy theo sheet khi dòng ĐÃ CÓ trên phần mềm (ô trống trên sheet không xoá dữ liệu phần mềm).
+ * Tình trạng đón + Kết quả PV xử lý riêng trong plan() (2026-11-30, user: đồng bộ cả 2 cột).
  */
 const INFO_FIELDS = [
   'companyId',
@@ -44,6 +45,7 @@ const INFO_FIELDS = [
   'note',
 ] as const;
 type InfoField = (typeof INFO_FIELDS)[number];
+type SyncField = InfoField | 'status' | 'interviewResult';
 type RowData = ParsedRow & { driverUserId: string | null };
 
 /** Dòng trùng nhau khi cùng ngày + SĐT + họ tên (không phân biệt dấu/hoa thường). */
@@ -66,7 +68,7 @@ export function pickCurrentMonthTab(
  * Đồng bộ Danh sách đưa đón từ Google Sheet (yêu cầu người dùng 2026-11-10) — 1 chiều sheet →
  * phần mềm, bấm nút mới chạy, 2 bước xem trước → đồng bộ. Dòng chưa có → thêm; dòng đã có (cùng
  * ngày + SĐT + tên) → cập nhật các cột thông tin mà sheet CÓ giá trị (ô trống/không đối chiếu
- * được trên sheet không xoá dữ liệu phần mềm), giữ nguyên Tình trạng đón + Kết quả PV. Dòng xoá
+ * được trên sheet không xoá dữ liệu phần mềm), kể cả Tình trạng đón + Kết quả PV (2026-11-30). Dòng xoá
  * trên sheet KHÔNG xoá trên phần mềm; dòng đã xoá trên phần mềm mà sheet vẫn còn thì thêm lại (sheet là danh sách gốc).
  */
 @Injectable()
@@ -298,6 +300,8 @@ export class ShuttleSheetService {
             contractor: true,
             leadSource: true,
             note: true,
+            status: true,
+            interviewResult: true,
           },
         })
       : [];
@@ -314,10 +318,10 @@ export class ShuttleSheetService {
       else byKey.set(k, [e]);
     }
     const creates: RowData[] = [];
-    const updates: { id: string; patch: Partial<Pick<RowData, InfoField>> }[] =
+    const updates: { id: string; patch: Partial<Pick<RowData, SyncField>> }[] =
       [];
     let unchanged = 0;
-    for (const { data, driverRaw } of rows) {
+    for (const { data, driverRaw, resultFromSheet } of rows) {
       const row: RowData = { ...data, driverUserId: resolveDriver(driverRaw) };
       const match = byKey
         .get(rowKey(row.date, row.phoneNumber, row.fullName))
@@ -326,9 +330,25 @@ export class ShuttleSheetService {
         creates.push(row);
         continue;
       }
-      const patch: Partial<Pick<RowData, InfoField>> = {};
+      const patch: Partial<Pick<RowData, SyncField>> = {};
       for (const f of INFO_FIELDS) {
         if (row[f] !== null && row[f] !== match[f]) patch[f] = row[f];
+      }
+      // Tình trạng đón + Kết quả PV (2026-11-30, user duyệt): sheet có Tình trạng → theo sheet
+      // ("Ko đón được" = "Chưa đón được"). Không phải "Đã đón" → xoá Kết quả (không đón thì không có
+      // kết quả). "Đã đón" → Kết quả theo sheet chỉ khi ô Kết quả CÓ ghi; để trống thì giữ phần mềm
+      // (không tự đổi Trượt PV thành Đỗ PV). Ô Tình trạng trống → giữ nguyên cả 2.
+      if (row.status !== null) {
+        if (row.status !== match.status) patch.status = row.status;
+        if (row.status !== SHUTTLE_STATUS_ATTENDED) {
+          if (match.interviewResult !== null) patch.interviewResult = null;
+        } else if (
+          resultFromSheet &&
+          row.interviewResult !== null &&
+          row.interviewResult !== match.interviewResult
+        ) {
+          patch.interviewResult = row.interviewResult;
+        }
       }
       if (Object.keys(patch).length) updates.push({ id: match.id, patch });
       else unchanged++;
