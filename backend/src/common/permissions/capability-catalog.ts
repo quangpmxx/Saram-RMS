@@ -504,6 +504,14 @@ export const CAPABILITY_CATALOG: CapabilityEntry[] = [
     hint: 'Lịch đã xoá vẫn hiện (ghi "Đã xoá" + ai xoá); 22h chuông báo Sale nào có lịch gọi lại hôm nay chưa gọi',
     defaultRoles: ['manager'],
   },
+  {
+    // 2026-11-30, yêu cầu người dùng: nút "Thống kê gọi lại" ở trang Lịch gọi lại.
+    code: 'calendar.callback_stats',
+    module: 'calendar',
+    label: 'Xem thống kê tiến độ gọi lại của nhân viên',
+    hint: 'Nút "Thống kê gọi lại": mỗi nhân viên có bao nhiêu lịch, đã gọi, chưa gọi, đã xoá',
+    defaultRoles: ['manager'],
+  },
   // ---------------------------------------------------------------- Marketing Hub
   {
     code: 'mkt.link_own',

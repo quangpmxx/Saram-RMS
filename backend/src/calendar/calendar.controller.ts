@@ -13,6 +13,7 @@ import { LeadPipelineService } from '../candidates/lead-pipeline.service';
 import { CalendarQueryDto } from './dto/calendar-query.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
+import { RequireCap } from '../common/decorators/require-cap.decorator';
 
 /** Mục 7, docs/13-api-design.md — "Tất cả vai trò" (phạm vi theo quyền xem). */
 @Controller('calendar')
@@ -28,6 +29,16 @@ export class CalendarController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.calendarService.getEvents(query, user);
+  }
+
+  /** Thống kê tiến độ gọi lại theo nhân viên (Admin/Quản lý — 2026-11-30). */
+  @Get('callback-stats')
+  @RequireCap('calendar.callback_stats')
+  callbackStats(
+    @Query() query: CalendarQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.calendarService.callbackStats(query, user);
   }
 
   /**

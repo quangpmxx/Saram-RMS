@@ -24,6 +24,8 @@ export interface CalendarEventDto {
   type: 'interview' | 'callback';
   id: string;
   scheduled_at: string;
+  /** Lúc đặt lịch (= ngày yêu cầu gọi lại) — trang Lịch gọi lại gom nhóm theo ngày này (2026-11-30). */
+  created_at: string;
   candidate: { id: string; full_name: string; phone_number: string };
   /**
    * Dự án phụ — nâng cấp toàn diện (yêu cầu trực tiếp người dùng
@@ -43,6 +45,16 @@ export interface CalendarEventDto {
   callback_state?: 'upcoming' | 'due' | 'done' | 'missed';
   /** Lịch đã bị xoá (chỉ người có quyền calendar.view_deleted mới nhận) — null/không có = chưa xoá. */
   deleted?: { at: string; by: string | null } | null;
+}
+
+export interface CallbackStatsRow {
+  account: { id: string; name: string; role: string };
+  total: number;
+  done: number;
+  missed: number;
+  due: number;
+  upcoming: number;
+  deleted: number;
 }
 
 /** Ghi chú trong khoảng này sau giờ hẹn gọi lại thì tính là "Đã gọi lại". */
@@ -202,6 +214,7 @@ export class CalendarService {
             type: 'interview' as const,
             id: interview.id,
             scheduled_at: interview.scheduledAt.toISOString(),
+            created_at: interview.createdAt.toISOString(),
             candidate: {
               id: interview.lead.id,
               full_name: interview.lead.fullName,
@@ -237,6 +250,7 @@ export class CalendarService {
                 type: 'callback' as const,
                 id: callback.id,
                 scheduled_at: at.toISOString(),
+                created_at: callback.createdAt.toISOString(),
                 candidate: {
                   id: callback.lead.id,
                   full_name: callback.lead.fullName,
@@ -255,6 +269,37 @@ export class CalendarService {
 
     await this.markCalledBack(events);
     return events.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  }
+
+  /**
+   * Thống kê tiến độ gọi lại theo người đặt lịch (2026-11-30, yêu cầu người dùng; quyền
+   * calendar.callback_stats). Cùng bộ lọc + cùng cách tính "đã gọi" với danh sách. Lịch đã xoá vẫn
+   * tính vào các cột (để Sale không xoá để giấu) và đếm thêm ở cột "Đã xoá".
+   */
+  async callbackStats(query: CalendarQueryDto, currentUser: AuthenticatedUser) {
+    const events = await this.getEvents(
+      { ...query, type: 'callback' },
+      currentUser,
+    );
+    const rows = new Map<string, CallbackStatsRow>();
+    for (const e of events) {
+      const row = rows.get(e.created_by.id) ?? {
+        account: e.created_by,
+        total: 0,
+        done: 0,
+        missed: 0,
+        due: 0,
+        upcoming: 0,
+        deleted: 0,
+      };
+      row.total += 1;
+      row[e.callback_state ?? 'upcoming'] += 1;
+      if (e.deleted) row.deleted += 1;
+      rows.set(e.created_by.id, row);
+    }
+    return [...rows.values()].sort(
+      (a, b) => b.missed - a.missed || b.total - a.total,
+    );
   }
 
   /** Gắn "đã gọi lại" cho lịch gọi lại đã tới giờ: 1 truy vấn ghi chú cho mọi data liên quan. */

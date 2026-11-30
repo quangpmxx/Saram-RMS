@@ -489,6 +489,8 @@ export interface CalendarEvent {
   type: "interview" | "callback";
   id: string;
   scheduled_at: string;
+  /** Lúc đặt lịch (ngày yêu cầu gọi lại) — tiêu đề nhóm ngày ở trang Lịch gọi lại. */
+  created_at: string;
   candidate: { id: string; full_name: string; phone_number: string };
   /** Dự án phụ — nâng cấp toàn diện: Sale nào đặt lịch hẹn này — yêu cầu trực tiếp người dùng (2026-07-14). */
   created_by: NamedRefWithRole;

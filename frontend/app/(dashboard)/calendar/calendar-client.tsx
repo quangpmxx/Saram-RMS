@@ -4,7 +4,7 @@ import { useCan } from "@/lib/capability-context";
 import { useRememberedFilters } from "@/lib/remembered-filters";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, CalendarDays, Search, Trash2 } from "lucide-react";
+import { BarChart3, CalendarPlus, CalendarDays, Search, Trash2 } from "lucide-react";
 import { ApiError, clientApi } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import type {
@@ -33,6 +33,11 @@ function formatTime(value: string): string {
   return new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
 
+/** "dd/MM" giờ VN — đặt cạnh giờ (tiêu đề nhóm là ngày đặt lịch, 2026-11-30). */
+function formatDayMonth(value: string): string {
+  return new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+}
+
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString("vi-VN");
 }
@@ -42,12 +47,15 @@ function formatDateHeader(value: string): string {
 }
 
 function groupByDate(events: CalendarEvent[]): Array<{ dateKey: string; events: CalendarEvent[] }> {
-  // Mới nhất lên đầu, cũ nhất ở dưới (2026-11-27, yêu cầu người dùng) — cả nhóm ngày lẫn trong ngày.
-  const sorted = [...events].sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at));
+  // Nhóm theo NGÀY ĐẶT LỊCH = ngày yêu cầu gọi lại (2026-11-30, yêu cầu người dùng); ngày giờ hẹn
+  // gọi nằm ở cột "Hẹn lúc". Mới nhất lên đầu (2026-11-27) — cả nhóm ngày lẫn trong ngày.
+  const sorted = [...events].sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || b.scheduled_at.localeCompare(a.scheduled_at),
+  );
   const groups = new Map<string, CalendarEvent[]>();
   for (const event of sorted) {
     // Ngày theo giờ VN (trước lấy ngày UTC → lịch 0h–7h sáng bị xếp sang hôm trước).
-    const dateKey = new Date(event.scheduled_at).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+    const dateKey = new Date(event.created_at).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
     const bucket = groups.get(dateKey) ?? [];
     bucket.push(event);
     groups.set(dateKey, bucket);
@@ -99,6 +107,7 @@ export function CalendarClient({
   const [eventType, setEventType] = useState<"" | "interview" | "callback">("");
   const toast = useToast();
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
 
   const groups = groupByDate(events);
 
@@ -185,7 +194,13 @@ export function CalendarClient({
           <ViewOnlyBadge />
         </div>
       )}
-      <div className="mb-2 flex justify-end">
+      <div className="mb-2 flex justify-end gap-2">
+        {can("calendar.callback_stats") && (
+          <Button type="button" size="xs" variant="outline" onClick={() => setIsStatsOpen(true)}>
+            <BarChart3 className="h-3.5 w-3.5" strokeWidth={2} />
+            Thống kê gọi lại
+          </Button>
+        )}
         <Button type="button" size="xs" disabled={isReadOnly} onClick={() => setIsScheduleModalOpen(true)}>
           <CalendarPlus className="h-3.5 w-3.5" strokeWidth={2} />
           Đặt lịch hẹn PV mới
@@ -233,7 +248,7 @@ export function CalendarClient({
           {groups.map((group) => (
             <Card key={group.dateKey} className="overflow-hidden">
               <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                {formatDateHeader(group.events[0].scheduled_at)}
+                Đặt lịch {formatDateHeader(group.events[0].created_at)}
               </div>
               {/* Dạng bảng (2026-11-27, yêu cầu người dùng): mỗi lịch 1 dòng, các ý chia cột. */}
               <div className="overflow-x-auto">
@@ -261,6 +276,7 @@ export function CalendarClient({
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap">
                           <span className="font-semibold text-slate-800">{formatTime(event.scheduled_at)}</span>
+                          <span className="ml-1 text-xs text-slate-500">{formatDayMonth(event.scheduled_at)}</span>
                           <span className="ml-2 inline-flex gap-1 align-middle">
                             <Badge variant={event.type === "interview" ? "info" : "accent"}>
                               {event.type === "interview" ? "Phỏng vấn" : "Gọi lại"}
@@ -304,6 +320,10 @@ export function CalendarClient({
         </div>
       )}
 
+      {isStatsOpen && (
+        <CallbackStatsModal dateRange={dateRange} createdById={createdById} onClose={() => setIsStatsOpen(false)} />
+      )}
+
       {isScheduleModalOpen && (
         <ScheduleInterviewQuickModal
           onClose={() => setIsScheduleModalOpen(false)}
@@ -326,7 +346,7 @@ function CallbackStatus({ event }: { event: CalendarEvent }) {
   if (event.called_back) {
     return (
       <span className="text-xs font-medium text-emerald-600">
-        ✓ Đã gọi lại lúc {formatTime(event.called_back.at)}
+        ✓ Đã gọi lại lúc {formatTime(event.called_back.at)} {formatDayMonth(event.called_back.at)}
         <span className="block font-normal text-slate-500">{event.called_back.by}</span>
       </span>
     );
@@ -334,6 +354,128 @@ function CallbackStatus({ event }: { event: CalendarEvent }) {
   if (event.callback_state === "missed") return <span className="text-xs font-medium text-red-600">✗ Chưa gọi lại</span>;
   if (event.callback_state === "due") return <span className="text-xs font-medium text-amber-600">Đang tới giờ gọi</span>;
   return <span className="text-xs text-slate-400">Chưa tới giờ</span>;
+}
+
+interface CallbackStatsRow {
+  account: CalendarEvent["created_by"];
+  total: number;
+  done: number;
+  missed: number;
+  due: number;
+  upcoming: number;
+  deleted: number;
+}
+
+type StatKey = Exclude<keyof CallbackStatsRow, "account">;
+
+/**
+ * Thống kê tiến độ gọi lại theo nhân viên (2026-11-30, yêu cầu người dùng; quyền
+ * calendar.callback_stats — mặc định Admin/Quản lý). Mặc định theo khoảng ngày + nhân viên đang lọc.
+ * Tỉ lệ gọi = đã gọi / (đã gọi + chưa gọi) — lịch chưa tới giờ / đang tới giờ chưa tính.
+ */
+function CallbackStatsModal({
+  dateRange,
+  createdById,
+  onClose,
+}: {
+  dateRange: DateRangeValue;
+  createdById: string;
+  onClose: () => void;
+}) {
+  const [range, setRange] = useState(dateRange);
+  const [rows, setRows] = useState<CallbackStatsRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const query = new URLSearchParams({ date_from: range.from, date_to: range.to });
+    if (createdById) query.set("created_by_id", createdById);
+    clientApi<CallbackStatsRow[]>(`/calendar/callback-stats?${query.toString()}`)
+      .then((result) => {
+        if (cancelled) return;
+        setRows(result);
+        setError(null);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof ApiError ? e.message : "Không tải được thống kê");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [range, createdById]);
+
+  const sum = (k: StatKey) => (rows ?? []).reduce((s, r) => s + r[k], 0);
+  const rate = (done: number, missed: number) => (done + missed ? `${Math.round((done / (done + missed)) * 100)}%` : "—");
+  const th = "px-3 py-2 text-right font-medium";
+  const td = "px-3 py-2 text-right tabular-nums";
+
+  return (
+    <Modal
+      title="Thống kê gọi lại"
+      maxWidth="max-w-3xl"
+      footer={
+        <Button type="button" variant="outline" onClick={onClose}>
+          Đóng
+        </Button>
+      }
+    >
+      <div className="mb-3 w-44">
+        <DateRangePicker value={range} onChange={setRange} className="h-7" />
+      </div>
+      {error ? (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      ) : !rows ? (
+        <p className="text-sm text-slate-500">Đang tải…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-slate-500">Không có lịch gọi lại nào trong khoảng này.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-slate-50 text-xs text-slate-500">
+              <tr>
+                <th className="px-3 py-2 text-left font-medium">Nhân viên</th>
+                <th className={th}>Lịch gọi lại</th>
+                <th className={th}>Đã gọi</th>
+                <th className={th}>Chưa gọi</th>
+                <th className={th}>Đang tới giờ</th>
+                <th className={th}>Chưa tới giờ</th>
+                <th className={th}>Đã xoá</th>
+                <th className={th}>Tỉ lệ gọi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.account.id}>
+                  <td className="px-3 py-2">
+                    <NameWithRoleHint account={r.account} className="font-medium text-slate-700" />
+                  </td>
+                  <td className={td}>{r.total}</td>
+                  <td className={cn(td, "text-emerald-700")}>{r.done}</td>
+                  <td className={cn(td, "font-semibold", r.missed ? "text-red-600" : "text-slate-400")}>{r.missed}</td>
+                  <td className={cn(td, "text-amber-700")}>{r.due}</td>
+                  <td className={cn(td, "text-slate-500")}>{r.upcoming}</td>
+                  <td className={cn(td, r.deleted ? "text-red-600" : "text-slate-400")}>{r.deleted}</td>
+                  <td className={cn(td, "font-semibold")}>{rate(r.done, r.missed)}</td>
+                </tr>
+              ))}
+              <tr className="bg-slate-50 font-semibold">
+                <td className="px-3 py-2">Tổng</td>
+                <td className={td}>{sum("total")}</td>
+                <td className={cn(td, "text-emerald-700")}>{sum("done")}</td>
+                <td className={cn(td, "text-red-600")}>{sum("missed")}</td>
+                <td className={cn(td, "text-amber-700")}>{sum("due")}</td>
+                <td className={td}>{sum("upcoming")}</td>
+                <td className={td}>{sum("deleted")}</td>
+                <td className={td}>{rate(sum("done"), sum("missed"))}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
 }
 
 function ScheduleInterviewQuickModal({
