@@ -424,6 +424,13 @@ export class PancakeService {
             this.logger.warn(
               `Không lấy được nội dung bài của page ${p.id}: ${String(e)}`,
             );
+            // Lỗi (token hỏng, Pancake báo quá nhiều lượt gọi…) cũng nhớ 15 phút — không gọi lại mỗi
+            // lần mở trang, tránh làm nghẽn lượt gọi Pancake của phần up data tự động.
+            cached = {
+              at: Date.now(),
+              posts: cached?.posts ?? new Map<string, PostInfo>(),
+            };
+            this.postInfoCache.set(p.id, cached);
           }
         }
         for (const [id, v] of cached?.posts ?? []) out.set(id, v);
