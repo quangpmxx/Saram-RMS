@@ -100,7 +100,8 @@ export interface SlipLine {
   manual?: boolean;
   error?: string;
 }
-export type ConfirmStatus = "pending" | "confirmed" | "question";
+/** "recalled" = kế toán thu hồi phiếu của người này, nhân viên không thấy (2026-12-01). */
+export type ConfirmStatus = "pending" | "confirmed" | "question" | "recalled";
 export interface SlipBase {
   id: string;
   template_name: string | null;
@@ -195,6 +196,8 @@ export const payrollApi = {
   changeStatus: (id: string, action: "lock" | "unlock" | "send" | "complete") =>
     send(`/payroll/periods/${id}/status`, "POST", { action }),
   deletePeriod: (id: string) => send(`/payroll/periods/${id}`, "DELETE"),
+  recallSlip: (id: string) => send(`/payroll/slips/${id}/recall`, "POST", {}),
+  resendSlip: (id: string) => send(`/payroll/slips/${id}/resend`, "POST", {}),
   updateSlip: (id: string, body: Pick<SlipBase, "manual_values" | "note">) =>
     send(`/payroll/slips/${id}`, "PUT", body),
   exportPath: (id: string) => `/payroll/periods/${id}/export`,

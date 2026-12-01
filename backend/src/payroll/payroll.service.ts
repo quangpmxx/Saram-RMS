@@ -7,6 +7,8 @@ import {
 import * as ExcelJS from 'exceljs';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { toNotificationResponse } from '../notification/dto/notification-response.dto';
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
 import { evaluateFormula, FormulaError } from './formula';
 import { DEFAULT_COMPONENTS } from './payroll-presets';
@@ -156,9 +158,40 @@ export function calcLines(
   return { lines, net };
 }
 
+/** Trạng thái phiếu lương bị kế toán thu hồi (ẩn với nhân viên) — 2026-12-01. */
+const RECALLED = 'recalled';
+
 @Injectable()
 export class PayrollService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  /**
+   * Đẩy chuông ngay (2026-12-01): thông báo phiếu lương trước đây chỉ ghi DB
+   * nên người đang mở phần mềm phải F5 mới thấy. Lỗi đẩy không làm hỏng thao tác chính.
+   */
+  private async pushNotifications(
+    where: Prisma.NotificationWhereInput,
+    actor: AuthenticatedUser,
+  ): Promise<void> {
+    try {
+      const rows = await this.prisma.notification.findMany({
+        where,
+        include: {
+          sender: {
+            select: { id: true, fullName: true, role: true, avatarUrl: true },
+          },
+        },
+      });
+      for (const n of rows) {
+        this.realtime.emitNotificationCreated(toNotificationResponse(n), actor);
+      }
+    } catch {
+      // bỏ qua — thông báo đã lưu, người nhận vẫn thấy khi tải lại
+    }
+  }
 
   // ── Thành phần lương ────────────────────────────────────────────────────────
 
@@ -941,7 +974,10 @@ export class PayrollService {
         }),
         // Người đã thắc mắc lần trước xem lại phiếu mới.
         this.prisma.payrollSlip.updateMany({
-          where: { payrollId: id, confirmStatus: 'question' },
+          where: {
+            payrollId: id,
+            confirmStatus: { in: ['question', 'recalled'] },
+          },
           data: { confirmStatus: 'pending', respondedAt: null },
         }),
         this.prisma.notification.createMany({
@@ -957,11 +993,25 @@ export class PayrollService {
           })),
         }),
       ]);
+      await this.pushNotifications(
+        {
+          accountId: { in: payroll.slips.map((s) => s.accountId) },
+          senderId: user.id,
+          type: 'admin_message',
+          sentAt: now,
+        },
+        user,
+      );
     } else {
       if (payroll.status !== 'sent')
         throw new ConflictException(
           'Phải gửi nhân viên kiểm tra trước khi hoàn thành',
         );
+      if (payroll.slips.some((s) => s.confirmStatus === 'recalled')) {
+        throw new ConflictException(
+          'Còn phiếu lương đang thu hồi — gửi lại trước khi hoàn thành',
+        );
+      }
       if (payroll.slips.some((s) => s.confirmStatus === 'question')) {
         throw new ConflictException(
           'Còn nhân viên đang thắc mắc phiếu lương — xử lý xong mới hoàn thành được',
@@ -1134,6 +1184,57 @@ export class PayrollService {
     }));
   }
 
+  /**
+   * Thu hồi / gửi lại phiếu lương của TỪNG người (2026-12-01, yêu cầu người dùng) khi bảng
+   * lương đang ở bước "Đã gửi". Thu hồi → nhân viên không thấy phiếu; gửi lại → thấy lại +
+   * báo chuông. Thu hồi toàn bộ = "Mở chốt" (bảng lương về nháp, không ai thấy phiếu).
+   */
+  async recallSlip(slipId: string) {
+    const slip = await this.prisma.payrollSlip.findUnique({
+      where: { id: slipId },
+      include: { payroll: true },
+    });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu lương');
+    if (slip.payroll.status !== 'sent')
+      throw new ConflictException(
+        'Chỉ thu hồi được phiếu của bảng lương đã gửi nhân viên',
+      );
+    await this.prisma.payrollSlip.update({
+      where: { id: slipId },
+      data: { confirmStatus: RECALLED, respondedAt: null },
+    });
+    return { ok: true };
+  }
+
+  async resendSlip(slipId: string, user: AuthenticatedUser) {
+    const slip = await this.prisma.payrollSlip.findUnique({
+      where: { id: slipId },
+      include: { payroll: true },
+    });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu lương');
+    if (slip.payroll.status !== 'sent')
+      throw new ConflictException('Bảng lương không còn ở bước gửi nhân viên');
+    const now = new Date();
+    await this.prisma.payrollSlip.update({
+      where: { id: slipId },
+      data: { confirmStatus: 'pending', question: null, respondedAt: null },
+    });
+    const created = await this.prisma.notification.create({
+      data: {
+        accountId: slip.accountId,
+        senderId: user.id,
+        type: 'admin_message',
+        channel: 'in_app',
+        content: `Phiếu lương tháng ${slip.payroll.month}/${slip.payroll.year} đã được gửi lại. Vào Chấm công → nút "Phiếu lương" để kiểm tra và xác nhận.`,
+        scheduledAt: now,
+        sentAt: now,
+        status: 'sent',
+      },
+    });
+    await this.pushNotifications({ id: created.id }, user);
+    return { ok: true };
+  }
+
   // ── Phiếu lương của tôi (mọi nhân viên) ─────────────────────────────────────
 
   async listMySlips(user: AuthenticatedUser) {
@@ -1141,6 +1242,8 @@ export class PayrollService {
       where: {
         accountId: user.id,
         payroll: { status: { in: ['sent', 'completed'] } },
+        // Phiếu đang bị kế toán thu hồi thì nhân viên không thấy (2026-12-01).
+        confirmStatus: { not: RECALLED },
       },
       include: { payroll: true, account: ACCOUNT_PROFILE },
       orderBy: [{ payroll: { year: 'desc' } }, { payroll: { month: 'desc' } }],
@@ -1166,7 +1269,7 @@ export class PayrollService {
     });
     if (!slip || slip.accountId !== user.id)
       throw new NotFoundException('Không tìm thấy phiếu lương');
-    if (slip.payroll.status !== 'sent')
+    if (slip.payroll.status !== 'sent' || slip.confirmStatus === RECALLED)
       throw new ConflictException('Phiếu lương này không còn ở bước xác nhận');
     const question = dto.question?.trim();
     if (dto.action === 'question' && !question) {
@@ -1182,7 +1285,7 @@ export class PayrollService {
       },
     });
     if (dto.action === 'question') {
-      await this.prisma.notification.create({
+      const created = await this.prisma.notification.create({
         data: {
           accountId: slip.payroll.createdById,
           senderId: user.id,
@@ -1194,6 +1297,7 @@ export class PayrollService {
           status: 'sent',
         },
       });
+      await this.pushNotifications({ id: created.id }, user);
     }
     return { ok: true };
   }

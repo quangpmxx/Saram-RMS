@@ -586,13 +586,19 @@ export function AttendanceClient({
   // chấm công hằng ngày — chỉ thấy bảng công tháng được gửi để xác nhận.
   const selfOnly = !canFilterByAccount;
   const canSendSheets = initialGrid.can_edit;
+  // Bảng công của chính mình (2026-12-01): người gửi bảng công (Quản lý…) cũng có bảng công
+  // riêng — trước đây chỉ người không gửi được mới có tab này. Admin không chấm công nên ẩn.
+  // Người gửi được bảng công xem bảng của mình bằng nút trong trang gửi bảng công (không tab riêng).
+  const hasOwnSheet = currentUserRole !== "admin" && !canSendSheets;
+  // Bấm thông báo "Bảng công tháng … đã có" (?tab=sheet) khi là người gửi → mở trang gửi + popup của mình.
+  const openMineSheet = searchParams.get("tab") === "sheet" && canSendSheets && currentUserRole !== "admin";
   const [activeTab, setActiveTab] = useState<"manual" | "checkin" | "requests" | "sheet" | "sheets" | "penalty">(() => {
     const tab = searchParams.get("tab");
     if (tab === "checkin") return canViewCheckin ? "checkin" : "manual";
     if (tab === "requests") return "requests";
     if (tab === "penalty" && canViewPenalty) return "penalty";
-    if (tab === "sheets" && canSendSheets) return "sheets";
-    if (tab === "sheet" && !canSendSheets) return "sheet";
+    if ((tab === "sheets" || tab === "sheet") && canSendSheets) return "sheets";
+    if (tab === "sheet" && hasOwnSheet) return "sheet";
     return selfOnly ? "sheet" : "manual";
   });
   // Bấm thông báo (đơn nghỉ phép/đơn phản ánh) khi ĐANG ở trang này: URL đổi
@@ -602,9 +608,9 @@ export function AttendanceClient({
     const tab = searchParams.get("tab");
     if (tab === "requests") queueMicrotask(() => setActiveTab("requests"));
     else if (tab === "penalty" && canViewPenalty) queueMicrotask(() => setActiveTab("penalty"));
-    else if (tab === "sheets" && canSendSheets) queueMicrotask(() => setActiveTab("sheets"));
-    else if (tab === "sheet" && !canSendSheets) queueMicrotask(() => setActiveTab("sheet"));
-  }, [searchParams, canSendSheets, canViewPenalty]);
+    else if ((tab === "sheets" || tab === "sheet") && canSendSheets) queueMicrotask(() => setActiveTab("sheets"));
+    else if (tab === "sheet" && hasOwnSheet) queueMicrotask(() => setActiveTab("sheet"));
+  }, [searchParams, canSendSheets, canViewPenalty, hasOwnSheet]);
 
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);
@@ -1266,7 +1272,7 @@ export function AttendanceClient({
   return (
     <div className="relative mx-auto max-w-[1600px] space-y-4">
       <div className="flex flex-wrap gap-1.5">
-        {!canSendSheets && (
+        {hasOwnSheet && (
           <button
             type="button"
             onClick={() => setActiveTab("sheet")}
@@ -1382,7 +1388,7 @@ export function AttendanceClient({
       )}
 
       {activeTab === "sheet" && <MyAttendanceSheet />}
-      {activeTab === "sheets" && <AttendanceSheetManager office={showOfficeTabs ? office : undefined} />}
+      {activeTab === "sheets" && <AttendanceSheetManager key={openMineSheet ? "mine" : "list"} office={showOfficeTabs ? office : undefined} openMine={openMineSheet} />}
 
       <div className={activeTab === "requests" ? undefined : "hidden"}>
         <LeaveRequestClient

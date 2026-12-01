@@ -257,6 +257,27 @@ export class AttendanceSheetService {
     return { sent: targetIds.length };
   }
 
+  /**
+   * Thu hồi bảng công (2026-12-01, yêu cầu người dùng): xoá bảng công đã gửi —
+   * cả phạm vi (không truyền account_ids) hoặc từng người — để sửa rồi gửi lại.
+   * Nhân viên không còn thấy bảng công tháng đó (và công hằng ngày nếu chỉ xem của mình)
+   * cho tới khi được gửi lại.
+   */
+  async recall(dto: SendSheetsDto, user: AuthenticatedUser) {
+    this.assertCanManage(user);
+    const { year, month } = dto;
+    const ids = dto.account_ids?.length ? [...new Set(dto.account_ids)] : null;
+    const result = await this.prisma.attendanceSheet.deleteMany({
+      where: {
+        year,
+        month,
+        account: await this.scopeWhere(user, dto.office),
+        ...(ids ? { accountId: { in: ids } } : {}),
+      },
+    });
+    return { recalled: result.count };
+  }
+
   async remind(dto: SheetMonthQueryDto, user: AuthenticatedUser) {
     this.assertCanManage(user);
     const sheets = await this.prisma.attendanceSheet.findMany({

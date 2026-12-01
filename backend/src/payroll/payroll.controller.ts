@@ -184,6 +184,19 @@ export class PayrollController {
   reportAccountHistory(@Param('accountId', ParseUUIDPipe) accountId: string) {
     return this.service.reportAccountHistory(accountId);
   }
+  /** Thu hồi phiếu lương 1 người (bảng lương đang "Đã gửi") — 2026-12-01. */
+  @Post('slips/:id/recall')
+  recallSlip(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.recallSlip(id);
+  }
+  /** Gửi lại phiếu lương 1 người đã thu hồi + báo chuông — 2026-12-01. */
+  @Post('slips/:id/resend')
+  resendSlip(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.service.resendSlip(id, user);
+  }
   @Put('slips/:id')
   updateSlip(
     @Param('id', ParseUUIDPipe) id: string,

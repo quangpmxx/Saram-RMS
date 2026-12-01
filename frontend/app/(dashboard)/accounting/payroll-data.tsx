@@ -259,6 +259,7 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
                 <td className={tdClass}>
                   {s.confirm_status === "confirmed" ? <Badge variant="success">Đã đồng ý</Badge>
                     : s.confirm_status === "question" ? <Badge variant="danger" title={s.question ?? ""}>Thắc mắc</Badge>
+                    : s.confirm_status === "recalled" ? <Badge variant="warning">Đã thu hồi</Badge>
                     : <Badge>Chưa xác nhận</Badge>}
                 </td>
                 <td className={`${tdClass} max-w-xs truncate`}>{s.note ?? ""}</td>

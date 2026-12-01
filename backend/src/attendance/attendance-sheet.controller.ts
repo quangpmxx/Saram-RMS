@@ -28,6 +28,12 @@ export class AttendanceSheetController {
     return this.sheets.send(dto, user);
   }
 
+  /** Thu hồi bảng công (toàn bộ phạm vi hoặc account_ids) để sửa rồi gửi lại — 2026-12-01. */
+  @Post('sheets/recall')
+  recall(@Body() dto: SendSheetsDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.sheets.recall(dto, user);
+  }
+
   @Post('sheets/remind')
   remind(
     @Body() dto: SheetMonthQueryDto,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bell, Calculator, Loader2, Send } from "lucide-react";
+import { Bell, Calculator, Loader2, Send, Undo2, UserRound } from "lucide-react";
 import { ApiError, clientApi } from "@/lib/api-client";
 import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/cn";
@@ -9,6 +9,7 @@ import { OFFICE_LABEL, type AttendanceStatus, type Office } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Modal } from "@/components/ui/modal";
 import { Select, Textarea } from "@/components/ui/form";
 
 /** Bảng công tháng gửi nhân viên xác nhận (2026-11-14). API: backend attendance-sheet.controller.ts. */
@@ -109,8 +110,8 @@ function Pill({ status }: { status: SheetStatus | "unsent" }) {
 
 function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className={cn("flex flex-col gap-0.5 rounded-xl border p-3", strong ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 bg-white")}>
-      <span className={cn("text-xs", strong ? "text-white/80" : "text-slate-500")}>{label}</span>
+    <div className={cn("flex flex-col justify-between gap-1 rounded-xl border p-3", strong ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 bg-white")}>
+      <span className={cn("text-xs leading-tight", strong ? "text-white/80" : "text-slate-500")}>{label}</span>
       <span className="text-xl font-bold">{value}</span>
     </div>
   );
@@ -180,6 +181,10 @@ export function MyAttendanceSheet() {
         }),
       });
       toast.success(action === "confirm" ? "Đã đồng ý bảng công" : "Đã gửi báo sai");
+      // Gửi xong thì đóng khung báo sai (2026-12-01: trước đây khung vẫn mở, nhân viên tưởng chưa gửi được).
+      setReporting(false);
+      setFlags({});
+      setNote("");
       load(sheet.year, sheet.month);
     } catch (e) {
       toast.error(errMsg(e));
@@ -220,13 +225,14 @@ export function MyAttendanceSheet() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-7">
         <Stat label="Công chuẩn" value={num(sheet.summary.standard)} />
         <Stat label="Đi làm" value={num(sheet.summary.worked)} />
         <Stat label="Nghỉ phép" value={num(sheet.summary.paid_leave)} />
         <Stat label="Nghỉ không phép" value={num(sheet.summary.unpaid_leave)} />
+        <Stat label="Nghỉ lễ" value={num(sheet.summary.holiday)} />
+        <Stat label="Nghỉ bù" value={num(sheet.summary.compensatory_leave)} />
         <Stat label="Công hưởng lương" value={num(sheet.summary.paid_total)} strong />
-        {sheet.remaining_leave_days !== null && <Stat label="Phép còn lại" value={num(sheet.remaining_leave_days)} />}
       </div>
 
       <Card className="flex flex-col gap-3 p-3">
@@ -283,6 +289,11 @@ export function MyAttendanceSheet() {
       {reporting && (
         <Card className="flex flex-col gap-3 border-orange-300 p-3">
           <div className="font-semibold text-slate-900">Ngày cần sửa ({flagged.length})</div>
+          {flagged.length === 0 && (
+            <p className="rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-800">
+              Bấm vào <b>ngày bị sai</b> trên lịch phía trên (có thể chọn nhiều ngày), rồi bấm &quot;Gửi báo sai&quot;.
+            </p>
+          )}
           {flagged.map((date) => {
             const rec = byDate.get(date);
             return (
@@ -362,7 +373,10 @@ function defaultMonth(): { year: number; month: number } {
   return { year: prev.getFullYear(), month: prev.getMonth() + 1 };
 }
 
-export function AttendanceSheetManager({ office }: { office?: Office }) {
+export function AttendanceSheetManager({ office, openMine = false }: { office?: Office; openMine?: boolean }) {
+  // Bảng công của chính người gửi (2026-12-01): 1 nút mở popup ngay trong trang gửi bảng công,
+  // thay cho tab riêng (user: "để 1 nút trong trang gửi bảng công thôi").
+  const [showMine, setShowMine] = useState(openMine);
   const toast = useToast();
   const [{ year, month }, setPeriod] = useState(defaultMonth);
   const [data, setData] = useState<ManagerResponse | null>(null);
@@ -403,6 +417,7 @@ export function AttendanceSheetManager({ office }: { office?: Office }) {
       <div className="flex flex-wrap items-center gap-2">
         <Select
           uiSize="sm"
+          className="!w-auto"
           aria-label="Tháng"
           value={month}
           onChange={(e) => setPeriod({ year, month: Number(e.target.value) })}
@@ -413,13 +428,17 @@ export function AttendanceSheetManager({ office }: { office?: Office }) {
             </option>
           ))}
         </Select>
-        <Select uiSize="sm" aria-label="Năm" value={year} onChange={(e) => setPeriod({ year: Number(e.target.value), month })}>
+        <Select uiSize="sm" className="!w-auto" aria-label="Năm" value={year} onChange={(e) => setPeriod({ year: Number(e.target.value), month })}>
           {[thisYear - 1, thisYear].map((y) => (
             <option key={y} value={y}>
               {y}
             </option>
           ))}
         </Select>
+        <Button variant="outline" size="sm" onClick={() => setShowMine(true)}>
+          <UserRound className="h-3.5 w-3.5" />
+          Bảng công của tôi
+        </Button>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button
             variant="secondary"
@@ -429,6 +448,19 @@ export function AttendanceSheetManager({ office }: { office?: Office }) {
           >
             {busy === "send" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
             Gửi bảng công{counts?.unsent ? ` (${counts.unsent} người)` : ""}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!counts || counts.total - counts.unsent === 0 || !!busy}
+            onClick={() => {
+              const sent = (counts?.total ?? 0) - (counts?.unsent ?? 0);
+              if (!window.confirm(`Thu hồi bảng công tháng ${month}/${year} của ${sent} người đã gửi? Nhân viên sẽ không thấy bảng công này nữa cho tới khi được gửi lại.`)) return;
+              void post("recall", "/attendance/sheets/recall", {}, (r) => `Đã thu hồi bảng công của ${r.recalled} người`);
+            }}
+          >
+            {busy === "recall" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
+            Thu hồi toàn bộ
           </Button>
           <Button
             variant="outline"
@@ -536,6 +568,21 @@ export function AttendanceSheetManager({ office }: { office?: Office }) {
                           {s ? "Gửi lại" : "Gửi"}
                         </Button>
                       )}
+                      {s && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          className="ml-1 text-slate-500"
+                          disabled={!!busy}
+                          onClick={() => {
+                            if (!window.confirm(`Thu hồi bảng công tháng ${month}/${year} của ${r.full_name}?`)) return;
+                            void post(`recall-${r.account_id}`, "/attendance/sheets/recall", { account_ids: [r.account_id] }, () => `Đã thu hồi bảng công của ${r.full_name}`);
+                          }}
+                        >
+                          {busy === `recall-${r.account_id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Undo2 className="h-3 w-3" />}
+                          Thu hồi
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -544,6 +591,19 @@ export function AttendanceSheetManager({ office }: { office?: Office }) {
           </table>
         )}
       </Card>
+      {showMine && (
+        <Modal
+          title="Bảng công của tôi"
+          maxWidth="max-w-3xl"
+          footer={
+            <Button variant="outline" size="md" onClick={() => setShowMine(false)}>
+              Đóng
+            </Button>
+          }
+        >
+          <MyAttendanceSheet />
+        </Modal>
+      )}
     </div>
   );
 }

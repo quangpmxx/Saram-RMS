@@ -150,7 +150,11 @@ describe('PayrollService.compute', () => {
       },
       $transaction: jest.fn().mockResolvedValue([]),
     };
-    return { service: new PayrollService(prisma), created, updated };
+    return {
+      service: new PayrollService(prisma, {} as never),
+      created,
+      updated,
+    };
   }
 
   const values = (slip: any) =>

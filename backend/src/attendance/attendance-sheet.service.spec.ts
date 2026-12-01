@@ -26,6 +26,7 @@ describe('AttendanceSheetService', () => {
         findUnique: jest.fn(),
         upsert: jest.fn().mockReturnValue('upsert'),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
       attendanceRecord: { findMany: jest.fn().mockResolvedValue([]) },
       notification: {
@@ -95,6 +96,28 @@ describe('AttendanceSheetService', () => {
         admin,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('thu hồi: nhân viên thường không được thu hồi', async () => {
+    await expect(
+      service.recall({ year: 2026, month: 10 }, staff),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('thu hồi từng người: chỉ xoá bảng công tháng đó của đúng người được chọn', async () => {
+    const res = await service.recall(
+      { year: 2026, month: 10, account_ids: ['a'] },
+      admin,
+    );
+    expect(res.recalled).toBe(2);
+    const where = (prisma.attendanceSheet as Record<string, jest.Mock>)
+      .deleteMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+      year: 2026,
+      month: 10,
+      accountId: { in: ['a'] },
+    });
+    expect(where.account).toBeDefined();
   });
 
   it('báo sai phải chọn ít nhất 1 ngày', async () => {

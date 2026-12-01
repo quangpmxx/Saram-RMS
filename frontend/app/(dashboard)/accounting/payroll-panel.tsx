@@ -211,8 +211,11 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
             <Button size="sm" disabled={busy} onClick={() => run(() => payrollApi.changeStatus(id, "lock"), "Đã chốt bảng lương", `Chốt bảng lương ${period}? Sau khi chốt không sửa số được nữa (có thể mở chốt).`)}>Chốt bảng lương</Button>
           </>
         )}
-        {canEdit && (data.status === "locked" || data.status === "sent") && (
+        {canEdit && data.status === "locked" && (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => payrollApi.changeStatus(id, "unlock"), "Đã mở chốt, có thể sửa lại", "Mở chốt để sửa lại bảng lương?")}>Mở chốt để sửa</Button>
+        )}
+        {canEdit && data.status === "sent" && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => payrollApi.changeStatus(id, "unlock"), "Đã thu hồi toàn bộ phiếu lương, có thể sửa lại", `Thu hồi phiếu lương ${period} của tất cả nhân viên? Bảng lương về nháp để sửa, sửa xong chốt và gửi lại.`)}>Thu hồi toàn bộ</Button>
         )}
         {canEdit && data.status === "locked" && (
           <Button size="sm" disabled={busy} onClick={() => run(() => payrollApi.changeStatus(id, "send"), "Đã gửi phiếu lương cho nhân viên", `Gửi phiếu lương ${period} cho ${data.slips.length} nhân viên kiểm tra?`)}>Gửi nhân viên kiểm tra</Button>
@@ -264,10 +267,22 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
                   {data.status === "sent" || data.status === "completed" ? (
                     s.confirm_status === "confirmed" ? <Badge variant="success">Đã đồng ý</Badge>
                     : s.confirm_status === "question" ? <Badge variant="danger" title={s.question ?? ""}>Thắc mắc</Badge>
+                    : s.confirm_status === "recalled" ? <Badge variant="warning">Đã thu hồi</Badge>
                     : <Badge>Chưa xác nhận</Badge>
                   ) : s.confirm_status === "question" ? <Badge variant="danger" title={s.question ?? ""}>Thắc mắc</Badge> : "—"}
                 </td>
                 <td className={`${tdClass} text-right`}>
+                  {canEdit && data.status === "sent" && (
+                    s.confirm_status === "recalled" ? (
+                      <Button size="xs" variant="outline" disabled={busy} onClick={() => run(() => payrollApi.resendSlip(s.id), `Đã gửi lại phiếu lương cho ${s.full_name}`)}>
+                        Gửi lại
+                      </Button>
+                    ) : (
+                      <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => payrollApi.recallSlip(s.id), `Đã thu hồi phiếu lương của ${s.full_name}`, `Thu hồi phiếu lương của ${s.full_name}? Người này sẽ không thấy phiếu cho tới khi gửi lại.`)}>
+                        Thu hồi
+                      </Button>
+                    )
+                  )}
                   {canEdit && isDraft && (
                     <Button
                       size="xs"

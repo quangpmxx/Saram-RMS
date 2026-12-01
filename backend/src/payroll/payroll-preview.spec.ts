@@ -30,7 +30,7 @@ describe('PayrollService.previewTemplate', () => {
       payrollComponent: { findMany: jest.fn().mockResolvedValue(components) },
       payrollSlip: { create: jest.fn(), update: jest.fn() },
     };
-    const r = await new PayrollService(prisma).previewTemplate(
+    const r = await new PayrollService(prisma, {} as never).previewTemplate(
       components.map((c) => ({ code: c.code })),
     );
     const v = Object.fromEntries(r.slip.lines.map((l) => [l.code, l.value]));
