@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
  * viên", Quản lý/Leader bị loại rõ theo đúng yêu cầu). Chuyển tới /requests
  * — trang hiện mục "Tạo đơn xin nghỉ phép" (module đầu tiên trong nhóm
  * "Tạo đơn", các loại đơn khác sẽ bổ sung sau). Từ 2026-11-07: ai có quyền
- * leave.create (trừ Leader — vào thẳng qua sidebar).
+ * leave.create; từ 2026-12-01 cả Leader (user: Leader cũng cần nút này như nhân viên).
  */
 /**
  * Đơn phản ánh ẩn danh (2026-10-28): mọi tài khoản TRỪ Quản lý/Admin (người
@@ -127,7 +127,7 @@ export function UserMenu({ user }: { user: Account }) {
               <Settings className="h-4 w-4 text-slate-400" strokeWidth={2} />
               Cài đặt tài khoản
             </button>
-            {hasCap(user, "leave.create") && user.role !== "leader" && (
+            {hasCap(user, "leave.create") && (
               <button
                 type="button"
                 role="menuitem"

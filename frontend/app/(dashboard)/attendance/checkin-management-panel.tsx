@@ -334,7 +334,7 @@ export function CheckinManagementPanel({
                   </SortableTh>
                   <th className="px-4 py-3">Địa chỉ</th>
                   <th className="px-4 py-3">Khoảng cách</th>
-                  <th className="px-4 py-3">Địa chỉ IP</th>
+                  <th className="px-4 py-3">IP máy</th>
                   <th className="px-4 py-3">Thiết bị</th>
                   {isAdmin && <th className="px-4 py-3">Hành động</th>}
                   <th className="px-4 py-3">Ghi chú</th>
@@ -392,7 +392,17 @@ export function CheckinManagementPanel({
                       )}
                     </td>
                     <td className="px-4 py-2.5">
-                      <span className="text-slate-600">{employee.checkin?.ip_address ?? "—"}</span>
+                      {/* Cột "IP máy" (2026-12-01): bỏ hẳn IP mạng (máy chung wifi trùng IP) — hiện mã máy ngắn.
+                          Mã máy ngắn (2026-12-01): tên thiết bị kiểu "iPhone · iOS" ai cũng giống nhau —
+                          hiện 8 ký tự cuối mã thiết bị (hơn 4 tỉ khả năng) để phân biệt từng máy; cùng mã = cùng 1 máy.
+                          Cảnh báo trùng thiết bị so sánh mã ĐẦY ĐỦ (UUID ngẫu nhiên), không so 8 ký tự này. */}
+                      {employee.checkin?.device_id ? (
+                        <span className="font-mono font-semibold text-slate-700" title="Mã riêng của máy này — 2 lượt cùng mã là cùng 1 máy">
+                          {employee.checkin.device_id.replace(/-/g, "").slice(-8).toUpperCase().replace(/^(.{4})/, "$1-")}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-slate-600">
                       {employee.checkin

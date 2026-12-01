@@ -134,7 +134,7 @@ export const MODULE_REGISTRY: ModuleRegistryEntry[] = [
   },
   {
     code: 'reports',
-    label: 'Báo cáo',
+    label: 'Báo cáo/Lịch trực',
     defaultRoles: ['admin', 'manager', 'leader', 'sale', 'sup_leader'],
     controllers: [
       DailyReportsController,

@@ -80,7 +80,7 @@ export const MODULE_REGISTRY: ModuleRegistryEntry[] = [
     icon: "shuttle",
     defaultRoles: ["admin", "manager", "leader", "mkt", "sale", "sup_leader"],
   },
-  { code: "reports", href: "/reports", label: "Báo cáo", icon: "reports", defaultRoles: ["admin", "manager", "leader", "sale", "sup_leader"] },
+  { code: "reports", href: "/reports", label: "Báo cáo/Lịch trực", icon: "reports", defaultRoles: ["admin", "manager", "leader", "sale", "sup_leader"] },
   {
     code: "attendance",
     href: "/attendance",
