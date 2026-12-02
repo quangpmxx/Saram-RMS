@@ -97,6 +97,7 @@ const ACCOUNT_SELECT = {
   position: true,
   teamId: true,
   status: true,
+  resignedOn: true,
   team: { select: { id: true, name: true } },
   // Dự án phụ — nâng cấp toàn diện (2026-07-15, yêu cầu trực tiếp người
   // dùng): nối 5 field hồ sơ nhân sự (đã thêm ở accounts module) sang modal
@@ -205,6 +206,7 @@ export class AttendanceService {
         team_id: e.teamId,
         team_name: e.team?.name ?? null,
         status: e.status,
+        resigned_on: e.resignedOn ? toDateOnly(e.resignedOn) : null,
         date_of_birth: e.dateOfBirth ? toDateOnly(e.dateOfBirth) : null,
         hire_date: e.hireDate ? toDateOnly(e.hireDate) : null,
         personal_phone: e.personalPhone,
@@ -653,9 +655,18 @@ export class AttendanceService {
     query: ListAttendanceQueryDto,
     currentUser: AuthenticatedUser,
   ): Promise<Prisma.AccountWhereInput> {
-    const statusFilter: Prisma.AccountWhereInput = query.include_inactive
-      ? {}
-      : { status: 'active' };
+    // 2026-12-02 (yêu cầu user): Vô hiệu hoá ≠ Nghỉ việc. Người nghỉ việc hiện
+    // (nhãn Nghỉ việc) đến hết tháng nghỉ, các tháng sau tự ẩn; tick "Ẩn người đã
+    // nghỉ việc" thì ẩn luôn. Vô hiệu hoá mà không nghỉ việc thì không bao giờ hiện.
+    const monthStart = new Date(Date.UTC(query.year, query.month - 1, 1));
+    const statusFilter: Prisma.AccountWhereInput = query.hide_resigned
+      ? { status: 'active', resignedOn: null }
+      : {
+          OR: [
+            { status: 'active', resignedOn: null },
+            { resignedOn: { gte: monthStart } },
+          ],
+        };
 
     // Không có quyền xem cả nhóm/toàn công ty: chỉ chính mình.
     const viewAll = can(currentUser, 'attendance.view_all');

@@ -244,6 +244,19 @@ const PANEL_POS: Record<Corner, string> = {
   tl: "sm:left-6 sm:top-[8.75rem] md:left-24",
 };
 
+// Bong bóng suy nghĩ (2026-12-02): nằm ngay trên/dưới nút AI theo góc đang đặt.
+const THOUGHT_POS: Record<Corner, string> = {
+  br: "right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:right-6 sm:bottom-20",
+  bl: "left-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:left-6 sm:bottom-20 md:left-24",
+  tr: "right-4 top-[calc(8rem+env(safe-area-inset-top))] sm:right-6 sm:top-[8.5rem]",
+  tl: "left-4 top-[calc(8rem+env(safe-area-inset-top))] sm:left-6 sm:top-[8.5rem] md:left-24",
+};
+const THOUGHT_EVERY_MS = 15 * 60_000;
+const THOUGHT_SHOW_MS = 12_000;
+// Nhớ lần hiện gần nhất + câu tiếp theo theo máy. Tải lại trang → hiện sau 5 giây (user 2026-12-02), rồi 15 phút/lần.
+const THOUGHT_AT_KEY = "ai-thought-at";
+const THOUGHT_IDX_KEY = "ai-thought-idx";
+
 function readCorner(): Corner {
   try {
     const v = localStorage.getItem(CORNER_KEY);
@@ -327,6 +340,63 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
   const ready = aiEnabled && !exhausted;
   const [assistantName, setAssistantName] = useState("Trợ lý Đại Việt");
   const historyRef = useRef<{ role: "user" | "model"; text: string }[]>([]);
+  // Bong bóng suy nghĩ (2026-12-02): câu Admin soạn ở trang Trợ lý AI — tải trang 5 giây hiện 1 câu, sau đó 15 phút/lần (lần lượt).
+  const [thoughts, setThoughts] = useState<string[]>([]);
+  const [thought, setThought] = useState<string | null>(null);
+  // Đã hiện câu "lúc tải trang" chưa — đóng khung chat xong không hiện lại ngay.
+  const loadShownRef = useRef(false);
+
+  useEffect(() => {
+    if (page || !canUse) return;
+    let cancelled = false;
+    clientApi<{ thoughts?: string[] }>("/ai-assistant/status")
+      .then((s) => {
+        if (!cancelled) setThoughts(s.thoughts ?? []);
+      })
+      .catch(() => {
+        /* không có quyền / lỗi mạng → không hiện bong bóng */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, canUse]);
+
+  useEffect(() => {
+    if (!thoughts.length || open) return;
+    let hideTimer: number | undefined;
+    const tick = (force = false) => {
+      let last = 0;
+      let idx = 0;
+      try {
+        last = Number(localStorage.getItem(THOUGHT_AT_KEY)) || 0;
+        idx = Number(localStorage.getItem(THOUGHT_IDX_KEY)) || 0;
+      } catch {
+        /* không có bộ nhớ trình duyệt */
+      }
+      if (!force && Date.now() - last < THOUGHT_EVERY_MS) return;
+      try {
+        localStorage.setItem(THOUGHT_AT_KEY, String(Date.now()));
+        localStorage.setItem(THOUGHT_IDX_KEY, String((idx + 1) % thoughts.length));
+      } catch {
+        /* bỏ qua */
+      }
+      setThought(thoughts[idx % thoughts.length]);
+      window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setThought(null), THOUGHT_SHOW_MS);
+    };
+    const first = window.setTimeout(() => {
+      const force = !loadShownRef.current;
+      loadShownRef.current = true;
+      tick(force);
+    }, 5_000);
+    const timer = window.setInterval(() => tick(), 15_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      window.clearTimeout(hideTimer);
+      setThought(null);
+    };
+  }, [thoughts, open]);
 
   useEffect(() => {
     if (!open || !canUse) return;
@@ -1034,6 +1104,58 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Bong bóng suy nghĩ: bấm câu → mở chat; bấm × → ẩn */}
+      {!page && !open && !dragPos && thought && (
+        <div
+          className={cn(
+            "fixed z-40 flex max-w-64 gap-1 drop-shadow-[0_2px_4px_rgba(15,23,42,0.15)]",
+            THOUGHT_POS[corner],
+            corner[0] === "b" ? "flex-col" : "flex-col-reverse",
+            corner[1] === "r" ? "items-end" : "items-start",
+          )}
+        >
+          {/* Đám mây kiểu vẽ tay (mẫu user gửi 2026-12-02): viền đen gợn sóng, nền trắng, 2 vòng tròn dẫn xuống nút */}
+          <div className={cn("relative", corner[1] === "r" ? "mr-14" : "ml-14")}>
+            <svg
+              aria-hidden
+              viewBox="0 0 200 120"
+              preserveAspectRatio="none"
+              className="absolute inset-0 h-full w-full overflow-visible"
+            >
+              <path
+                d="M30 96 A18 18 0 0 1 12 70 A20 20 0 0 1 26 36 A24 24 0 0 1 66 18 A26 26 0 0 1 112 12 A24 24 0 0 1 154 22 A22 22 0 0 1 186 52 A20 20 0 0 1 180 92 A22 22 0 0 1 140 110 A26 26 0 0 1 86 110 A22 22 0 0 1 30 96 Z"
+                fill="white"
+                stroke="#1e293b"
+                strokeWidth={2.5}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <button
+              type="button"
+              className="relative block min-w-28 px-6 py-5 text-center text-[13px] leading-snug font-medium text-slate-800"
+              onClick={() => {
+                setThought(null);
+                if (!window.matchMedia("(min-width: 640px)").matches) router.push(AI_CHAT_PATH);
+                else setOpen(true);
+              }}
+            >
+              {thought}
+            </button>
+            <button
+              type="button"
+              aria-label="Ẩn bong bóng"
+              onClick={() => setThought(null)}
+              className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-800 bg-white text-slate-800 hover:bg-slate-100"
+            >
+              <X className="h-3 w-3" strokeWidth={3} />
+            </button>
+          </div>
+          <span className={cn("h-4 w-4 rounded-full border-[2.5px] border-slate-800 bg-white", corner[1] === "r" ? "mr-16" : "ml-16")} />
+          <span className={cn("h-2.5 w-2.5 rounded-full border-2 border-slate-800 bg-white", corner[1] === "r" ? "mr-12" : "ml-12")} />
         </div>
       )}
 

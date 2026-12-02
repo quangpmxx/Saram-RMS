@@ -87,5 +87,11 @@ export const DEFAULT_COMPONENTS: PresetComponent[] = [
   { code: 'UNG_LUONG', name: 'Ứng lương', nature: 'deduction', formula: null },
   { code: 'BAO_HIEM', name: 'Bảo hiểm', nature: 'deduction', formula: '0' },
   { code: 'PHAT', name: 'Phạt', nature: 'deduction', formula: null },
+  {
+    code: 'PHAT_DI_MUON',
+    name: 'Phạt đi muộn',
+    nature: 'deduction',
+    formula: 'TIEN_PHAT_DI_MUON',
+  },
   { code: 'KHAU_TRU_KHAC', name: 'Khác', nature: 'deduction', formula: null },
 ];

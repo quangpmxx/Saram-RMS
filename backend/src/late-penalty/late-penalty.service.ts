@@ -93,6 +93,42 @@ export class LatePenaltyService {
     currentUser: AuthenticatedUser,
   ): Promise<LatePenaltyListResponse> {
     this.assertCan(currentUser);
+    return this.compute(query);
+  }
+
+  /**
+   * Tổng tiền phạt (đi muộn + không check in, trừ dòng đã miễn) của từng người
+   * trong tháng — cho biến TIEN_PHAT_DI_MUON của Bảng lương (2026-12-02).
+   */
+  async totalsByAccount(
+    year: number,
+    month: number,
+  ): Promise<Map<string, number>> {
+    const { employees } = await this.compute({ year, month });
+    return new Map(employees.map((e) => [e.account_id, e.total_amount]));
+  }
+
+  /**
+   * Số lần đi muộn / quên chấm công (không check in) của 1 người trong tháng —
+   * cho Bảng công tháng (2026-12-02, chỉ đếm, không ghi tiền). Lượt đã miễn không đếm.
+   */
+  async countsForAccount(
+    accountId: string,
+    year: number,
+    month: number,
+  ): Promise<{ late: number; forgot_checkin: number }> {
+    const { rows } = await this.compute({ year, month }, accountId);
+    const mine = rows.filter((r) => !r.waived);
+    return {
+      late: mine.filter((r) => r.type === 'late').length,
+      forgot_checkin: mine.filter((r) => r.type === 'absent').length,
+    };
+  }
+
+  private async compute(
+    query: Pick<ListLatePenaltyQueryDto, 'year' | 'month' | 'office'>,
+    accountId?: string,
+  ): Promise<LatePenaltyListResponse> {
     const settings = await this.loadSettings();
 
     const monthStart = utcMidnight(
@@ -109,6 +145,7 @@ export class LatePenaltyService {
         attendanceTracked: true,
         role: { notIn: [...NO_CHECKIN_ROLES] },
         ...(query.office ? { office: query.office } : {}),
+        ...(accountId ? { id: accountId } : {}),
       },
       select: {
         id: true,

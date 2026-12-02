@@ -619,7 +619,7 @@ export function AttendanceClient({
   const [office, setOffice] = useState<Office>(initialOffice);
   const [teamId, setTeamId] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const [hideResigned, setHideResigned] = useState(false);
   // Bảng "Chấm công phần mềm" (2026-11-30): cùng hàng/cột, ô lấy từ Check in GPS, chỉ xem.
   const [softwareView, setSoftwareView] = useState(false);
   const [showWorkTime, setShowWorkTime] = useState(false);
@@ -778,13 +778,13 @@ export function AttendanceClient({
     office: Office;
     teamId: string;
     accountId: string;
-    includeInactive: boolean;
+    hideResigned: boolean;
   }): string {
     const query = new URLSearchParams({ year: String(params.year), month: String(params.month) });
     if (showOfficeTabs) query.set("office", params.office);
     if (canFilterByTeam && params.teamId) query.set("team_id", params.teamId);
     if (canFilterByAccount && params.accountId) query.set("account_id", params.accountId);
-    if (params.includeInactive) query.set("include_inactive", "true");
+    if (params.hideResigned) query.set("hide_resigned", "true");
     return query.toString();
   }
 
@@ -800,7 +800,7 @@ export function AttendanceClient({
       month: initialMonth,
       teamId: "",
       accountId: "",
-      includeInactive: false,
+      hideResigned: false,
     };
     const firstKey = buildGridQuery({ ...baseParams, office: initialOffice });
     gridCacheRef.current.set(firstKey, initialGrid);
@@ -830,7 +830,7 @@ export function AttendanceClient({
     month?: number;
     teamId?: string;
     accountId?: string;
-    includeInactive?: boolean;
+    hideResigned?: boolean;
     office?: Office;
   }) {
     // Tự lưu nốt thay đổi trước khi đổi bảng; chỉ hỏi khi lưu lỗi.
@@ -843,7 +843,7 @@ export function AttendanceClient({
     const nextMonth = overrides?.month ?? month;
     const nextTeamId = overrides?.teamId ?? teamId;
     const nextAccountId = overrides?.accountId ?? accountId;
-    const nextIncludeInactive = overrides?.includeInactive ?? includeInactive;
+    const nextHideResigned = overrides?.hideResigned ?? hideResigned;
     const nextOffice = overrides?.office ?? office;
 
     const key = buildGridQuery({
@@ -852,7 +852,7 @@ export function AttendanceClient({
       office: nextOffice,
       teamId: nextTeamId,
       accountId: nextAccountId,
-      includeInactive: nextIncludeInactive,
+      hideResigned: nextHideResigned,
     });
     const previousKey = currentGridKeyRef.current;
     currentGridKeyRef.current = key;
@@ -862,7 +862,7 @@ export function AttendanceClient({
       setMonth(nextMonth);
       setTeamId(nextTeamId);
       setAccountId(nextAccountId);
-      setIncludeInactive(nextIncludeInactive);
+      setHideResigned(nextHideResigned);
       setOffice(nextOffice);
     };
 
@@ -898,7 +898,7 @@ export function AttendanceClient({
   }
 
   // Ghi nhớ bộ lọc (tháng/nhóm/nhân viên) khi rời trang rồi quay lại (2026-11-10).
-  useRememberedFilters("attendance", { year, month, teamId, accountId, includeInactive }, (saved) => {
+  useRememberedFilters("attendance", { year, month, teamId, accountId, hideResigned }, (saved) => {
     void loadGrid(saved);
   });
 
@@ -917,7 +917,7 @@ export function AttendanceClient({
     if (showOfficeTabs) query.set("office", office);
     if (canFilterByTeam && teamId) query.set("team_id", teamId);
     if (canFilterByAccount && accountId) query.set("account_id", accountId);
-    if (includeInactive) query.set("include_inactive", "true");
+    if (hideResigned) query.set("hide_resigned", "true");
     return `${base}/attendance/export?${query.toString()}`;
   }
 
@@ -1125,7 +1125,7 @@ export function AttendanceClient({
           ...(showOfficeTabs ? { office } : {}),
           ...(canFilterByTeam && teamId ? { team_id: teamId } : {}),
           ...(canFilterByAccount && accountId ? { account_id: accountId } : {}),
-          ...(includeInactive ? { include_inactive: "true" } : {}),
+          ...(hideResigned ? { hide_resigned: "true" } : {}),
         }).toString()}`,
       );
       setGrid(nextGrid);
@@ -1465,10 +1465,10 @@ export function AttendanceClient({
           )}
           <label className="flex items-center gap-1.5 pb-1 text-xs text-slate-600">
             <Checkbox
-              checked={includeInactive}
-              onChange={(e) => void loadGrid({ includeInactive: e.target.checked })}
+              checked={hideResigned}
+              onChange={(e) => void loadGrid({ hideResigned: e.target.checked })}
             />
-            Hiện tài khoản đã nghỉ việc
+            Ẩn người đã nghỉ việc
           </label>
           <label className="flex items-center gap-1.5 pb-1 text-xs text-slate-600">
             <Checkbox checked={softwareView} onChange={(e) => setSoftwareView(e.target.checked)} />
@@ -1638,9 +1638,9 @@ export function AttendanceClient({
                       onClick={() => setInfoModalEmployee(employee)}
                     >
                       {employee.full_name}
-                      {employee.status === "inactive" && (
-                        <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-400">
-                          Đã nghỉ
+                      {employee.resigned_on && (
+                        <span className="ml-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-medium text-rose-500">
+                          Nghỉ việc {employee.resigned_on.slice(8, 10)}/{employee.resigned_on.slice(5, 7)}
                         </span>
                       )}
                     </td>
@@ -1832,7 +1832,9 @@ export function AttendanceClient({
             </div>
             <div>
               <dt className="text-xs text-slate-500">Trạng thái tài khoản</dt>
-              <dd className="font-medium text-slate-800">{infoModalEmployee.status === "active" ? "Đang hoạt động" : "Đã nghỉ việc"}</dd>
+              <dd className="font-medium text-slate-800">{infoModalEmployee.resigned_on
+                  ? `Nghỉ việc từ ${infoModalEmployee.resigned_on.split("-").reverse().join("/")}`
+                  : "Đang làm việc"}</dd>
             </div>
             <div>
               <dt className="text-xs text-slate-500">Tổng công tháng {month}/{year}</dt>

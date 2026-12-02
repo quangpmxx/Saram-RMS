@@ -215,6 +215,12 @@ export class AccountsService {
           recruitmentTeamId: dto.recruitment_team_id,
           status: dto.status,
           attendanceTracked: dto.attendance_tracked,
+          resignedOn:
+            dto.resigned_on === undefined
+              ? undefined
+              : dto.resigned_on === null
+                ? null
+                : new Date(dto.resigned_on),
           aiDailyLimit: dto.ai_daily_limit,
           office: dto.office,
           role: roleChanged ? dto.role : undefined,
@@ -505,6 +511,7 @@ export class AccountsService {
       recruitmentTeamId: string | null;
       status: string;
       attendanceTracked: boolean;
+      resignedOn: Date | null;
       aiDailyLimit: number | null;
       office: string;
       dateOfBirth: Date | null;
@@ -569,6 +576,18 @@ export class AccountsService {
         field: 'attendance_tracked',
         oldValue: String(before.attendanceTracked),
         newValue: String(dto.attendance_tracked),
+      });
+    }
+    const beforeResignedOn =
+      before.resignedOn?.toISOString().slice(0, 10) ?? null;
+    if (
+      dto.resigned_on !== undefined &&
+      dto.resigned_on !== beforeResignedOn
+    ) {
+      changes.push({
+        field: 'resigned_on',
+        oldValue: beforeResignedOn,
+        newValue: dto.resigned_on,
       });
     }
     if (

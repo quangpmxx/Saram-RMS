@@ -187,6 +187,9 @@ model Account {
   mustChangePassword Boolean       @default(false) @map("must_change_password")
   /// Có dòng trong bảng chấm công + được cộng phép hằng tháng (2026-11-07) — Admin bỏ tick cho người không cần chấm công.
   attendanceTracked  Boolean       @default(true) @map("attendance_tracked")
+  /// Ngày nghỉ việc (2026-12-02): khác "Vô hiệu hoá" — người nghỉ việc vẫn có dòng trong bảng chấm công
+  /// đến hết tháng nghỉ (nhãn "Nghỉ việc"), không cộng phép nữa; vô hiệu hoá mà không nghỉ việc thì ẩn hẳn.
+  resignedOn         DateTime?     @map("resigned_on") @db.Date
   /// Số câu hỏi Trợ lý AI mỗi ngày (2026-11-25); null = không giới hạn. Admin đặt ở Sửa tài khoản.
   aiDailyLimit       Int?          @map("ai_daily_limit")
   /// Mã MKT (2026-11-30): tên chiến dịch chứa "[MÃ]" thì chi phí camp đó tính cho người này, kể cả
@@ -2522,6 +2525,8 @@ model AiAssistantConfig {
   allowChitchat    Boolean  @default(false) @map("allow_chitchat")
   /// Kỹ năng Sale & kịch bản xử lý tình huống lao động (2026-11-26, Admin soạn) — AI bám vào để hướng dẫn Sale.
   salesPlaybook    String?  @map("sales_playbook")
+  /// Bong bóng suy nghĩ cạnh nút AI (2026-12-02, Admin soạn): mỗi dòng 1 câu; tải trang 5 giây hiện, sau đó 15 phút/lần.
+  thoughts         String?
   /// Trần chi phí AI mỗi tháng (USD, 2026-11-25); null = không giới hạn. Chạm 85% tắt giọng Gemini, 100% khoá hỏi.
   monthlyBudgetUsd Float?   @map("monthly_budget_usd")
   /// Chi phí ước tính đã dùng trong tháng cost_month (YYYY-MM, giờ VN) — tính từ số token Google trả về.

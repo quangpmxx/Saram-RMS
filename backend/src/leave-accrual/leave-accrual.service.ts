@@ -95,6 +95,7 @@ export class LeaveAccrualService {
       where: {
         status: 'active',
         attendanceTracked: true,
+        resignedOn: null,
       },
       select: {
         id: true,

@@ -9,5 +9,6 @@ import { LatePenaltyService } from './late-penalty.service';
   imports: [AuditLogModule, RealtimeModule],
   controllers: [LatePenaltyController],
   providers: [LatePenaltyService, LateCheckinReportService],
+  exports: [LatePenaltyService],
 })
 export class LatePenaltyModule {}

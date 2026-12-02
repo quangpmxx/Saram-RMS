@@ -254,6 +254,11 @@ export function AccountsClient({
                     <Badge variant={account.status === "active" ? "success" : "neutral"}>
                       {account.status === "active" ? "Đang hoạt động" : "Đã vô hiệu hóa"}
                     </Badge>
+                    {account.resigned_on && (
+                      <Badge variant="danger" className="ml-1">
+                        Nghỉ việc
+                      </Badge>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
@@ -362,6 +367,7 @@ export function AccountsClient({
                 bank_account_number: payload.bank_account_number ?? null,
                 nickname: payload.nickname ?? null,
                 attendance_tracked: payload.attendance_tracked,
+                resigned_on: payload.resigned_on ?? null,
                 ai_daily_limit: payload.ai_daily_limit ?? null,
                 office: payload.office,
               }),
@@ -401,6 +407,8 @@ interface AccountFormPayload {
   nickname?: string | null;
   /** Ô "Chấm công" — chỉ khi sửa tài khoản. */
   attendance_tracked?: boolean;
+  /** Ngày nghỉ việc (2026-12-02), null = đang làm — chỉ khi sửa tài khoản. */
+  resigned_on?: string | null;
   /** Số câu hỏi Trợ lý AI mỗi ngày (null = không giới hạn) — chỉ khi sửa tài khoản. */
   ai_daily_limit?: number | null;
   /** Văn phòng — chỉ khi sửa tài khoản. */
@@ -443,6 +451,7 @@ function AccountModal({
   const [bankAccountNumber, setBankAccountNumber] = useState(initialAccount?.bank_account_number ?? "");
   const [nickname, setNickname] = useState(initialAccount?.nickname ?? "");
   const [attendanceTracked, setAttendanceTracked] = useState(initialAccount?.attendance_tracked ?? true);
+  const [resignedOn, setResignedOn] = useState(initialAccount?.resigned_on ?? "");
   const [aiDailyLimit, setAiDailyLimit] = useState(
     initialAccount?.ai_daily_limit != null ? String(initialAccount.ai_daily_limit) : "",
   );
@@ -489,6 +498,7 @@ function AccountModal({
           bank_account_number: bankAccountNumber.trim() || null,
           nickname: nickname.trim() || null,
           attendance_tracked: attendanceTracked,
+          resigned_on: resignedOn || null,
           ai_daily_limit: aiDailyLimit.trim() === "" ? null : Math.max(0, Math.floor(Number(aiDailyLimit))),
           office,
           recruitment_team_id: recruitmentTeamId || null,
@@ -592,6 +602,36 @@ function AccountModal({
               Chấm công
               <span className="block text-xs text-slate-400">
                 Bỏ tick: không hiện trong bảng chấm công, không tự cộng phép hằng tháng.
+              </span>
+            </span>
+          </label>
+        )}
+
+        {/* Ô "Nghỉ việc" (2026-12-02): khác Vô hiệu hoá — vẫn hiện ở bảng chấm công kèm nhãn. */}
+        {isEdit && (
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <Checkbox
+              className="mt-0.5"
+              checked={!!resignedOn}
+              onChange={(event) =>
+                setResignedOn(
+                  event.target.checked ? new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }) : "",
+                )
+              }
+            />
+            <span className="flex-1">
+              Nghỉ việc
+              {resignedOn && (
+                <Input
+                  type="date"
+                  className="mt-1 !w-auto"
+                  value={resignedOn}
+                  onChange={(event) => setResignedOn(event.target.value)}
+                />
+              )}
+              <span className="block text-xs text-slate-400">
+                Vẫn hiện trong bảng chấm công (nhãn “Nghỉ việc”) đến hết tháng nghỉ, các tháng sau tự ẩn; không cộng
+                phép nữa. Tài khoản bị vô hiệu hoá mà không tick ô này thì không hiện trong bảng chấm công.
               </span>
             </span>
           </label>

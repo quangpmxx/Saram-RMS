@@ -70,6 +70,11 @@ export class UpdateAccountDto {
   @IsBoolean()
   attendance_tracked?: boolean;
 
+  /** Ngày nghỉ việc "YYYY-MM-DD" (2026-12-02); null = đang làm. Khác Vô hiệu hoá. */
+  @IsOptional()
+  @IsDateString()
+  resigned_on?: string | null;
+
   /** Số câu hỏi Trợ lý AI mỗi ngày (2026-11-25); null = không giới hạn, 0 = không cho hỏi. */
   @IsOptional()
   @IsInt({ message: 'Số câu hỏi AI mỗi ngày phải là số nguyên' })

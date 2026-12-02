@@ -41,9 +41,9 @@ export class ListAttendanceQueryDto {
   @IsIn(OFFICES)
   office?: Office;
 
-  /** Mục 6, yêu cầu người dùng: mặc định ẩn tài khoản đã ngừng hoạt động. */
+  /** 2026-12-02: ẩn người đã tick "Nghỉ việc" (mặc định hiện kèm nhãn). */
   @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()
-  include_inactive?: boolean;
+  hide_resigned?: boolean;
 }

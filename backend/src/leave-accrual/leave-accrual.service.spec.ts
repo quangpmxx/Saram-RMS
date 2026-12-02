@@ -144,6 +144,7 @@ describe('LeaveAccrualService', () => {
       where: {
         status: 'active',
         attendanceTracked: true,
+        resignedOn: null,
       },
       select: expect.objectContaining({
         id: true,

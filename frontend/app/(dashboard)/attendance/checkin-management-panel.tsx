@@ -334,7 +334,7 @@ export function CheckinManagementPanel({
                   </SortableTh>
                   <th className="px-4 py-3">Địa chỉ</th>
                   <th className="px-4 py-3">Khoảng cách</th>
-                  <th className="px-4 py-3">IP máy</th>
+                  <th className="min-w-28 whitespace-nowrap px-4 py-3">IP máy</th>
                   <th className="px-4 py-3">Thiết bị</th>
                   {isAdmin && <th className="px-4 py-3">Hành động</th>}
                   <th className="px-4 py-3">Ghi chú</th>
@@ -391,7 +391,7 @@ export function CheckinManagementPanel({
                         "—"
                       )}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="min-w-28 whitespace-nowrap px-4 py-2.5">
                       {/* Cột "IP máy" (2026-12-01): bỏ hẳn IP mạng (máy chung wifi trùng IP) — hiện mã máy ngắn.
                           Mã máy ngắn (2026-12-01): tên thiết bị kiểu "iPhone · iOS" ai cũng giống nhau —
                           hiện 8 ký tự cuối mã thiết bị (hơn 4 tỉ khả năng) để phân biệt từng máy; cùng mã = cùng 1 máy.

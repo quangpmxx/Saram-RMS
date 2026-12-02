@@ -178,20 +178,28 @@ describe('AttendanceService', () => {
       );
     });
 
-    it('10) Mặc định ẩn tài khoản inactive; include_inactive=true thì không lọc status', async () => {
+    it('10) Mặc định: đang làm + người nghỉ việc từ tháng này trở đi; hide_resigned=true thì chỉ người đang làm', async () => {
       await service.getGrid({ year: 2026, month: 7 }, adminUser);
       expect(prisma.account.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ status: 'active' }),
+          where: expect.objectContaining({
+            OR: [
+              { status: 'active', resignedOn: null },
+              { resignedOn: { gte: new Date('2026-07-01T00:00:00.000Z') } },
+            ],
+          }),
         }),
       );
 
       await service.getGrid(
-        { year: 2026, month: 7, include_inactive: true },
+        { year: 2026, month: 7, hide_resigned: true },
         adminUser,
       );
       const lastCallWhere = prisma.account.findMany.mock.calls[1][0].where;
-      expect(lastCallWhere.status).toBeUndefined();
+      expect(lastCallWhere).toMatchObject({
+        status: 'active',
+        resignedOn: null,
+      });
     });
 
     it('11) can_edit=true cho Admin/Quản lý/Leader, false cho Sale/MKT', async () => {

@@ -27,6 +27,8 @@ export interface AttendanceEmployeeDto {
   team_id: string | null;
   team_name: string | null;
   status: 'active' | 'inactive';
+  /** Ngày nghỉ việc "YYYY-MM-DD" (2026-12-02) — có thì hiện nhãn "Nghỉ việc". */
+  resigned_on: string | null;
   /**
    * 5 field hồ sơ nhân sự (2026-07-15, yêu cầu trực tiếp người dùng: nối
    * sang modal "Thông tin nhân viên") — CHỈ ĐỌC ở đây, sửa qua trang Quản

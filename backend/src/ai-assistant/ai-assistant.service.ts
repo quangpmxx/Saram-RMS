@@ -324,6 +324,7 @@ export class AiAssistantService {
         persona: '',
         knowledge: '',
         sales_playbook: '',
+        thoughts: '',
         allow_chitchat: false,
         monthly_budget_usd: null,
         used_this_month_usd: 0,
@@ -341,6 +342,7 @@ export class AiAssistantService {
       persona: cfg.persona ?? '',
       knowledge: cfg.knowledge ?? '',
       sales_playbook: cfg.salesPlaybook ?? '',
+      thoughts: cfg.thoughts ?? '',
       allow_chitchat: cfg.allowChitchat,
       monthly_budget_usd: cfg.monthlyBudgetUsd,
       used_this_month_usd: this.budgetState(cfg).used,
@@ -402,6 +404,7 @@ export class AiAssistantService {
       persona: dto.persona?.trim() || null,
       knowledge: dto.knowledge?.trim() || null,
       salesPlaybook: dto.sales_playbook?.trim() || null,
+      thoughts: dto.thoughts?.trim() || null,
       allowChitchat: dto.allow_chitchat === true,
       updatedById: user.id,
     };
@@ -473,6 +476,7 @@ export class AiAssistantService {
         monthlyBudgetUsd: true,
         costMonth: true,
         costUsd: true,
+        thoughts: true,
       },
     });
     const quota = await this.quota(user.id);
@@ -483,6 +487,11 @@ export class AiAssistantService {
       assistant_name: cfg?.assistantName ?? DEFAULT_ASSISTANT_NAME,
       /** Còn bao nhiêu câu hỏi hôm nay; null = không giới hạn. */
       remaining_today: quota.remaining,
+      /** Bong bóng suy nghĩ cạnh nút AI (Admin soạn) — mỗi phần tử 1 câu. */
+      thoughts: (cfg?.thoughts ?? '')
+        .split('\n')
+        .map((t) => t.trim())
+        .filter(Boolean),
     };
   }
 

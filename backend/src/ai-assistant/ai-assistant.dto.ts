@@ -32,6 +32,8 @@ export class SaveAiKnowledgeDto {
   @IsOptional() @IsBoolean() allow_chitchat?: boolean;
   /** Kỹ năng Sale & kịch bản xử lý tình huống lao động. */
   @IsOptional() @IsString() @MaxLength(30000) sales_playbook?: string;
+  /** Bong bóng suy nghĩ cạnh nút AI: mỗi dòng 1 câu. */
+  @IsOptional() @IsString() @MaxLength(5000) thoughts?: string;
 }
 
 export class SaveAiBudgetDto {

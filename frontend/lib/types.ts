@@ -108,6 +108,8 @@ export interface Account {
   must_change_password: boolean;
   /** Có chấm công (dòng trong bảng chấm công + cộng phép hằng tháng) — Admin bỏ tick ở Sửa tài khoản (2026-11-07). */
   attendance_tracked: boolean;
+  /** Ngày nghỉ việc "YYYY-MM-DD"; null = đang làm. */
+  resigned_on: string | null;
   /** Số câu hỏi Trợ lý AI mỗi ngày; null = không giới hạn (2026-11-25). */
   ai_daily_limit?: number | null;
   /** Văn phòng của nhân viên (tài khoản cũ mặc định VP Hà Nội). */
@@ -713,6 +715,8 @@ export interface AttendanceEmployee {
   team_id: string | null;
   team_name: string | null;
   status: AccountStatus;
+  /** Ngày nghỉ việc "YYYY-MM-DD" (2026-12-02) — khác Vô hiệu hoá. */
+  resigned_on: string | null;
   /**
    * 5 field hồ sơ nhân sự (2026-07-15, yêu cầu trực tiếp người dùng) — chỉ
    * đọc ở modal "Thông tin nhân viên", sửa qua trang Quản lý tài khoản.

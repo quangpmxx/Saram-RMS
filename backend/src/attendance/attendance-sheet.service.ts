@@ -11,6 +11,7 @@ import { OFFICE_LABEL, type Office } from '../common/constants/office';
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { LatePenaltyService } from '../late-penalty/late-penalty.service';
 import { toNotificationResponse } from '../notification/dto/notification-response.dto';
 import { vnMonthKey } from '../care-warehouse/care-time.util';
 import type { AttendanceStatus, Prisma } from '../../generated/prisma/client';
@@ -91,6 +92,7 @@ export class AttendanceSheetService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    private readonly latePenalty?: LatePenaltyService,
   ) {}
 
   // ============================================================ quản lý
@@ -341,7 +343,7 @@ export class AttendanceSheetService {
 
     const { year, month } = pick;
     const { start, end } = monthBounds(year, month);
-    const [sheet, records, me] = await Promise.all([
+    const [sheet, records, me, lateCounts] = await Promise.all([
       this.prisma.attendanceSheet.findUniqueOrThrow({
         where: { accountId_year_month: { accountId: user.id, year, month } },
       }),
@@ -354,6 +356,10 @@ export class AttendanceSheetService {
         where: { id: user.id },
         select: { fullName: true, office: true, remainingLeaveDays: true },
       }),
+      // Số lần đi muộn / quên chấm công từ trang Phạt đi muộn (2026-12-02) — không ghi tiền.
+      this.latePenalty
+        ? this.latePenalty.countsForAccount(user.id, year, month)
+        : Promise.resolve({ late: 0, forgot_checkin: 0 }),
     ]);
     return {
       months,
@@ -379,6 +385,8 @@ export class AttendanceSheetService {
           month,
           records.map((r) => r.status),
         ),
+        late_count: lateCounts.late,
+        forgot_checkin_count: lateCounts.forgot_checkin,
       },
     };
   }

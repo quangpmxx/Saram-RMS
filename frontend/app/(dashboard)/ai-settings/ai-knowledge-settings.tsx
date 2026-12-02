@@ -16,6 +16,7 @@ interface KnowledgeConfig {
   persona: string;
   knowledge: string;
   sales_playbook: string;
+  thoughts: string;
   allow_chitchat: boolean;
 }
 
@@ -81,6 +82,7 @@ export function AiKnowledgeSettings() {
   const [persona, setPersona] = useState("");
   const [knowledge, setKnowledge] = useState("");
   const [playbook, setPlaybook] = useState("");
+  const [thoughts, setThoughts] = useState("");
   const [chitchat, setChitchat] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +94,7 @@ export function AiKnowledgeSettings() {
         setPersona(c.persona);
         setKnowledge(c.knowledge);
         setPlaybook(c.sales_playbook ?? "");
+        setThoughts(c.thoughts ?? "");
         setChitchat(c.allow_chitchat);
         setLoaded(true);
       })
@@ -104,7 +107,7 @@ export function AiKnowledgeSettings() {
     try {
       const c = await clientApi<KnowledgeConfig>("/ai-assistant/knowledge", {
         method: "PUT",
-        body: JSON.stringify({ assistant_name: name, persona, knowledge, sales_playbook: playbook, allow_chitchat: chitchat }),
+        body: JSON.stringify({ assistant_name: name, persona, knowledge, sales_playbook: playbook, thoughts, allow_chitchat: chitchat }),
       });
       setName(c.assistant_name);
       toast.success("Đã lưu — trợ lý dùng thông tin mới ngay từ câu hỏi tiếp theo");
@@ -152,6 +155,15 @@ export function AiKnowledgeSettings() {
           Chèn khung mẫu để điền
         </button>
       )}
+      <Field label="Bong bóng suy nghĩ" hint="Mỗi dòng 1 câu — tải trang 5 giây hiện 1 câu, sau đó 15 phút/lần (lần lượt) cạnh nút AI. Để trống = không hiện.">
+        <Textarea
+          rows={5}
+          maxLength={5000}
+          value={thoughts}
+          onChange={(e) => setThoughts(e.target.value)}
+          placeholder={"Uống nước chưa đó? 💧\nGọi lại khách hẹn hôm qua chưa nhỉ?\nCần gì cứ hỏi em nhé!"}
+        />
+      </Field>
       <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5">
         <input
           type="checkbox"

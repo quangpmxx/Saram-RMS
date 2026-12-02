@@ -39,6 +39,9 @@ interface MySheetResponse {
     full_name: string;
     office: Office | null;
     remaining_leave_days: number | null;
+    /** Số lần đi muộn / quên chấm công trong tháng (trang Phạt đi muộn) — không ghi tiền. */
+    late_count?: number;
+    forgot_checkin_count?: number;
     status: SheetStatus;
     sent_at: string;
     responded_at: string | null;
@@ -225,13 +228,15 @@ export function MyAttendanceSheet() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-7">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-9">
         <Stat label="Công chuẩn" value={num(sheet.summary.standard)} />
         <Stat label="Đi làm" value={num(sheet.summary.worked)} />
         <Stat label="Nghỉ phép" value={num(sheet.summary.paid_leave)} />
         <Stat label="Nghỉ không phép" value={num(sheet.summary.unpaid_leave)} />
         <Stat label="Nghỉ lễ" value={num(sheet.summary.holiday)} />
         <Stat label="Nghỉ bù" value={num(sheet.summary.compensatory_leave)} />
+        <Stat label="Đi muộn" value={`${sheet.late_count ?? 0} lần`} />
+        <Stat label="Quên chấm công" value={`${sheet.forgot_checkin_count ?? 0} lần`} />
         <Stat label="Công hưởng lương" value={num(sheet.summary.paid_total)} strong />
       </div>
 

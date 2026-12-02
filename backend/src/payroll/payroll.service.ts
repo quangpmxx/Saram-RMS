@@ -12,6 +12,7 @@ import { toNotificationResponse } from '../notification/dto/notification-respons
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
 import { evaluateFormula, FormulaError } from './formula';
 import { DEFAULT_COMPONENTS } from './payroll-presets';
+import { LatePenaltyService } from '../late-penalty/late-penalty.service';
 import type {
   CreatePayrollDto,
   RespondSlipDto,
@@ -60,6 +61,11 @@ export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
     code: 'HOA_HONG_GIO',
     label:
       'DS Media / Tuyển dụng / Đưa đón: tổng (giờ × mức theo giờ của công ty, theo vị trí)',
+  },
+  {
+    code: 'TIEN_PHAT_DI_MUON',
+    label:
+      'Tổng tiền phạt trong tháng ở trang Phạt đi muộn (đi muộn + không check in, trừ lượt đã miễn)',
   },
 ];
 const RESERVED = new Set([
@@ -166,6 +172,7 @@ export class PayrollService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    private readonly latePenalty?: LatePenaltyService,
   ) {}
 
   /**
@@ -412,6 +419,7 @@ export class PayrollService {
       TONG_GIO_DS: 1_000,
       HOA_HONG_DAU: 450_000,
       HOA_HONG_GIO: 1_500_000,
+      TIEN_PHAT_DI_MUON: 50_000,
     };
     // Nhân viên mẫu: vài phụ cấp + khoản nhập tay để phiếu xem trước có số.
     let overrides: Record<string, string> = {
@@ -691,6 +699,7 @@ export class PayrollService {
       sales,
       rates,
       oldSlips,
+      penalties,
     ] = await Promise.all([
       this.prisma.account.findMany({
         where: { status: 'active', deletedAt: null },
@@ -724,6 +733,10 @@ export class PayrollService {
       }),
       this.prisma.payrollCommissionRate.findMany(),
       this.prisma.payrollSlip.findMany({ where: { payrollId } }),
+      // Phạt đi muộn (2026-12-02): lấy đúng số trang Phạt đi muộn đang hiện.
+      this.latePenalty
+        ? this.latePenalty.totalsByAccount(year, month)
+        : Promise.resolve(new Map<string, number>()),
     ]);
 
     const componentByCode = new Map(components.map((c) => [c.code, c]));
@@ -820,6 +833,7 @@ export class PayrollService {
         TONG_GIO_DS: s.hours,
         HOA_HONG_DAU: s.perHead,
         HOA_HONG_GIO: s.perHour,
+        TIEN_PHAT_DI_MUON: penalties.get(acc.id) ?? 0,
       };
       const manualValues = (old?.manualValues ?? {}) as Record<string, number>;
 
