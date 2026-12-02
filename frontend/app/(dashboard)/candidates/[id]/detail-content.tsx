@@ -42,7 +42,14 @@ export async function CandidateDetailContent({ id, inModal = false }: { id: stri
     redirect("/login");
   }
   if (!main.ok) {
-    if (main.error.status === 404 || main.error.status === 403) notFound();
+    if (main.error.status === 404 || main.error.status === 403) {
+      // Lỗi 404 thỉnh thoảng gặp khi bấm thông báo (2026-12-02, chưa rõ nguyên nhân) — ghi vào
+      // pm2 logs saram-frontend để lần sau tra được: ai, data nào, máy chủ trả gì.
+      console.warn(
+        `[chi-tiet-data] ${main.error.status} lead=${id} user=${user.id} role=${user.role} modal=${inModal}: ${main.error.message}`,
+      );
+      notFound();
+    }
     throw main.error;
   }
   const [candidate, notes] = main.value;

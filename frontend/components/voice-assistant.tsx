@@ -349,7 +349,8 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
   useEffect(() => {
     if (page || !canUse) return;
     let cancelled = false;
-    clientApi<{ thoughts?: string[] }>("/ai-assistant/status")
+    // Câu AI tự nghĩ mỗi ngày theo số liệu của người dùng + câu Admin soạn.
+    clientApi<{ thoughts?: string[] }>("/ai-assistant/thoughts")
       .then((s) => {
         if (!cancelled) setThoughts(s.thoughts ?? []);
       })

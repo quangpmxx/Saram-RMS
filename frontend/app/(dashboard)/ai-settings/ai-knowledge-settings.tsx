@@ -155,7 +155,7 @@ export function AiKnowledgeSettings() {
           Chèn khung mẫu để điền
         </button>
       )}
-      <Field label="Bong bóng suy nghĩ" hint="Mỗi dòng 1 câu — tải trang 5 giây hiện 1 câu, sau đó 15 phút/lần (lần lượt) cạnh nút AI. Để trống = không hiện.">
+      <Field label="Bong bóng suy nghĩ" hint="Mỗi dòng 1 câu — tải trang 5 giây hiện 1 câu, sau đó 15 phút/lần (lần lượt) cạnh nút AI. Ngoài các câu này, mỗi ngày AI tự nghĩ thêm 5 câu riêng cho từng người theo số liệu của họ (khen, trách yêu, hờn dỗi…).">
         <Textarea
           rows={5}
           maxLength={5000}

@@ -61,6 +61,8 @@ export async function geminiGenerate(
     tools?: GeminiFunctionDeclaration[];
     /** Mức suy nghĩ (Gemini 3): "minimal" nhanh hơn ~6 lần cho câu hỏi tra số (đo 2026-11-25: 5,3s → 0,8s). */
     thinkingLevel?: string;
+    /** Mặc định 0.2 (tra số cần chính xác); câu đùa bong bóng dùng cao hơn cho đa dạng. */
+    temperature?: number;
   },
   onUsage?: (u: GeminiUsage) => void,
 ): Promise<GeminiContent> {
@@ -78,7 +80,7 @@ export async function geminiGenerate(
           ? { tools: [{ functionDeclarations: body.tools }] }
           : {}),
         generationConfig: {
-          temperature: 0.2,
+          temperature: body.temperature ?? 0.2,
           ...(body.thinkingLevel
             ? { thinkingConfig: { thinkingLevel: body.thinkingLevel } }
             : {}),

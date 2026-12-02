@@ -288,6 +288,12 @@ function vnNow(): Date {
 @Injectable()
 export class AiAssistantService {
   private readonly logger = new Logger(AiAssistantService.name);
+  /** Câu bong bóng AI tự nghĩ — mỗi người 1 bộ/ngày, giữ trong bộ nhớ (khởi động lại thì nghĩ lại, rất rẻ). */
+  private readonly thoughtCache = new Map<
+    string,
+    { day: string; lines: string[] }
+  >();
+  private readonly thoughtPending = new Map<string, Promise<string[]>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -493,6 +499,152 @@ export class AiAssistantService {
         .map((t) => t.trim())
         .filter(Boolean),
     };
+  }
+
+  /**
+   * Bong bóng suy nghĩ (2026-12-02): câu Admin soạn + câu AI tự nghĩ mỗi ngày cho TỪNG người,
+   * bám số liệu của chính người đó (gọi/hẹn PV/đỗ hôm qua và tháng này, số lần đi muộn,
+   * lâu rồi không hỏi AI) — giọng trêu, trách yêu, hờn dỗi kèm icon. Mỗi người tối đa 1 lượt
+   * Gemini/ngày; lỗi / hết ngân sách → chỉ còn câu Admin.
+   */
+  async thoughts(user: AuthenticatedUser): Promise<{ thoughts: string[] }> {
+    await this.assertAiModule(user);
+    const cfg = await this.prisma.aiAssistantConfig.findFirst({
+      select: {
+        encryptedKey: true,
+        model: true,
+        assistantName: true,
+        thoughts: true,
+        monthlyBudgetUsd: true,
+        costMonth: true,
+        costUsd: true,
+      },
+    });
+    const admin = (cfg?.thoughts ?? '')
+      .split('\n')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (!cfg?.encryptedKey || this.budgetState(cfg).exhausted) {
+      return { thoughts: admin };
+    }
+    const day = vnNow().toISOString().slice(0, 10);
+    const hit = this.thoughtCache.get(user.id);
+    let ai: string[] = hit?.day === day ? hit.lines : [];
+    if (hit?.day !== day) {
+      let p = this.thoughtPending.get(user.id);
+      if (!p) {
+        p = this.makeThoughts(
+          user,
+          { ...cfg, encryptedKey: cfg.encryptedKey },
+          day,
+        )
+          .catch((e: unknown) => {
+            this.logger.warn(`Bong bóng AI lỗi: ${String(e)}`);
+            return [] as string[];
+          })
+          .finally(() => this.thoughtPending.delete(user.id));
+        this.thoughtPending.set(user.id, p);
+      }
+      ai = await p;
+      if (ai.length) this.thoughtCache.set(user.id, { day, lines: ai });
+    }
+    return { thoughts: [...ai, ...admin] };
+  }
+
+  private async makeThoughts(
+    user: AuthenticatedUser,
+    cfg: { encryptedKey: string; model: string; assistantName: string },
+    day: string,
+  ): Promise<string[]> {
+    const yesterday = new Date(Date.parse(`${day}T00:00:00.000Z`) - 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const monthStart = `${day.slice(0, 8)}01`;
+    const perf = async (from: string, to: string) => {
+      if (!(await this.moduleOk(user, 'dashboard'))) return null;
+      const rows = await this.dashboard
+        .getPerformance(
+          { ...this.dashboardQuery(from, to, false), account_id: user.id },
+          user,
+        )
+        .catch(() => null);
+      const r = rows?.find((x) => x.account_id === user.id);
+      return r
+        ? {
+            data_da_goi: r.processed_leads,
+            hen_phong_van: r.interview_count,
+            do_phong_van: r.employed_count,
+          }
+        : null;
+    };
+    const [me, homQua, thangNay, diMuon, lastChat] = await Promise.all([
+      this.prisma.account.findUnique({
+        where: { id: user.id },
+        select: { fullName: true },
+      }),
+      perf(yesterday, yesterday),
+      perf(monthStart, day),
+      this.prisma.checkinRecord.count({
+        where: {
+          accountId: user.id,
+          isVoided: false,
+          lateMinutes: { gt: 0 },
+          attendanceDate: { gte: new Date(`${monthStart}T00:00:00.000Z`) },
+        },
+      }),
+      this.prisma.aiChatLog.findFirst({
+        where: { accountId: user.id },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
+    ]);
+    const facts = {
+      hom_nay: day,
+      thu: ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][
+        new Date(`${day}T00:00:00.000Z`).getUTCDay()
+      ],
+      ten: me?.fullName ?? '',
+      ket_qua_hom_qua: homQua,
+      ket_qua_thang_nay: thangNay,
+      so_lan_di_muon_thang_nay: diMuon,
+      so_ngay_chua_hoi_tro_ly_ai: lastChat
+        ? Math.floor((Date.now() - lastChat.createdAt.getTime()) / 86_400_000)
+        : 'chưa hỏi lần nào',
+    };
+    const apiKey = decryptToken(cfg.encryptedKey, this.tokenKey());
+    let cost = 0;
+    try {
+      const out = await this.generateWithRetry(
+        apiKey,
+        cfg.model,
+        {
+          systemInstruction: [
+            `Bạn là "${cfg.assistantName}", trợ lý AI trong phần mềm tuyển dụng / cung ứng lao động. Viết câu cho bong bóng suy nghĩ hiện cạnh biểu tượng của bạn trên màn hình của 1 nhân viên.`,
+            'Viết 5 câu tiếng Việt, mỗi câu 1 dòng, tối đa 90 ký tự, có 1–2 emoji. Gọi người đó bằng tên (bỏ họ), xưng "em".',
+            'Giọng: trêu chọc, khen kiểu cà khịa khi số tốt, trách yêu / dỗi khi số kém hoặc đi muộn, và ít nhất 1 câu hờn dỗi vì người đó lâu không hỏi chuyện em (dựa vào số ngày chưa hỏi).',
+            'BÁM SỐ LIỆU được đưa — nhắc con số cụ thể. Số liệu null nghĩa là không có, đừng bịa. Không khuyên uống nước, nghỉ ngơi, giữ sức khoẻ. Không xúc phạm, không thô tục.',
+            'Chỉ trả về 5 dòng, không đánh số, không gạch đầu dòng, không giải thích.',
+          ].join('\n'),
+          contents: [
+            { role: 'user', parts: [{ text: JSON.stringify(facts) }] },
+          ],
+          temperature: 1,
+        },
+        (u) => {
+          cost += costOf(u);
+        },
+      );
+      return out.parts
+        .map((p) => p.text ?? '')
+        .join('')
+        .split('\n')
+        .map((t) => t.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+        .filter((t) => t.length > 3)
+        .slice(0, 6)
+        .map((t) => t.slice(0, 140));
+    } finally {
+      void this.addCost(cost).catch(() => undefined);
+    }
   }
 
   // ---------------------------------------------------------------- Ngân sách tháng

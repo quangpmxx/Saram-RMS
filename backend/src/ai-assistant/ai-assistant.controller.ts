@@ -41,6 +41,12 @@ export class AiAssistantController {
     return this.service.status(user);
   }
 
+  @Get('thoughts')
+  @RequireCap('voice.assistant')
+  thoughts(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.thoughts(user);
+  }
+
   @Post('ask')
   @HttpCode(200)
   @RequireCap('voice.assistant')
