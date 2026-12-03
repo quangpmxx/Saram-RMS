@@ -528,16 +528,21 @@ export class AiAssistantService {
     if (!cfg?.encryptedKey || this.budgetState(cfg).exhausted) {
       return { thoughts: admin };
     }
-    const day = vnNow().toISOString().slice(0, 10);
+    const now = vnNow();
+    const day = now.toISOString().slice(0, 10);
+    // Nghĩ lại 3 lần/ngày (sáng / sau 12h / sau 15h) để số "hôm nay" còn đúng (user 2026-12-03).
+    const h = now.getUTCHours();
+    const slot = `${day}|${h < 12 ? 'sang' : h < 15 ? 'trua' : 'chieu'}`;
     const hit = this.thoughtCache.get(user.id);
-    let ai: string[] = hit?.day === day ? hit.lines : [];
-    if (hit?.day !== day) {
+    let ai: string[] = hit?.day === slot ? hit.lines : [];
+    if (hit?.day !== slot) {
       let p = this.thoughtPending.get(user.id);
       if (!p) {
         p = this.makeThoughts(
           user,
           { ...cfg, encryptedKey: cfg.encryptedKey },
           day,
+          `${String(h).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`,
         )
           .catch((e: unknown) => {
             this.logger.warn(`Bong bóng AI lỗi: ${String(e)}`);
@@ -547,7 +552,7 @@ export class AiAssistantService {
         this.thoughtPending.set(user.id, p);
       }
       ai = await p;
-      if (ai.length) this.thoughtCache.set(user.id, { day, lines: ai });
+      if (ai.length) this.thoughtCache.set(user.id, { day: slot, lines: ai });
     }
     return { thoughts: [...ai, ...admin] };
   }
@@ -561,18 +566,26 @@ export class AiAssistantService {
       knowledge: string | null;
     },
     day: string,
+    clock: string,
   ): Promise<string[]> {
-    const yesterday = new Date(Date.parse(`${day}T00:00:00.000Z`) - 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    // Cộng/trừ ngày trên chuỗi YYYY-MM-DD (giờ VN).
+    const addDays = (d: string, n: number) =>
+      new Date(Date.parse(`${d}T00:00:00.000Z`) + n * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    const yesterday = addDays(day, -1);
+    // Tuần tính từ Thứ 2. Tuần trước "cùng kỳ" = T2 → cùng thứ của tuần trước (so công bằng).
+    const weekday = (new Date(`${day}T00:00:00.000Z`).getUTCDay() + 6) % 7; // T2 = 0
+    const weekStart = addDays(day, -weekday);
+    const prevWeekStart = addDays(weekStart, -7);
     const monthStart = `${day.slice(0, 8)}01`;
-    // Tháng trước (user 2026-12-03: cà khịa / khen cả số tháng trước).
-    const prevMonthEnd = new Date(
-      Date.parse(`${monthStart}T00:00:00.000Z`) - 86_400_000,
-    )
-      .toISOString()
-      .slice(0, 10);
+    // Tháng trước (user 2026-12-03: cà khịa / khen cả số tháng trước) — cả tháng + cùng kỳ (ngày 1 → cùng ngày).
+    const prevMonthEnd = addDays(monthStart, -1);
     const prevMonthStart = `${prevMonthEnd.slice(0, 8)}01`;
+    const prevMonthSameDay =
+      `${prevMonthEnd.slice(0, 8)}${day.slice(8)}` < prevMonthEnd
+        ? `${prevMonthEnd.slice(0, 8)}${day.slice(8)}`
+        : prevMonthEnd;
     const lateCount = (from: string, toExclusive: string) =>
       this.prisma.checkinRecord.count({
         where: {
@@ -604,9 +617,15 @@ export class AiAssistantService {
     };
     const [
       me,
+      homNay,
       homQua,
+      tuanNay,
+      tuanTruocCungKy,
       thangNay,
+      thangTruocCungKy,
       thangTruoc,
+      diMuonTuanNay,
+      diMuonTuanTruoc,
       diMuon,
       diMuonThangTruoc,
       lastChat,
@@ -615,9 +634,15 @@ export class AiAssistantService {
         where: { id: user.id },
         select: { fullName: true },
       }),
+      perf(day, day),
       perf(yesterday, yesterday),
+      perf(weekStart, day),
+      perf(prevWeekStart, addDays(prevWeekStart, weekday)),
       perf(monthStart, day),
+      perf(prevMonthStart, prevMonthSameDay),
       perf(prevMonthStart, prevMonthEnd),
+      lateCount(weekStart, addDays(day, 1)),
+      lateCount(prevWeekStart, weekStart),
       lateCount(monthStart, '9999-12-31'),
       lateCount(prevMonthStart, monthStart),
       this.prisma.aiChatLog.findFirst({
@@ -634,10 +659,26 @@ export class AiAssistantService {
       ten: me?.fullName ?? '',
       // Thỉnh thoảng (~1/3 số ngày) chen 1 câu trêu đời thường kiểu "đánh son hay mặt mộc" (user 2026-12-02).
       co_cau_tro_chuyen: Math.random() < 0.35,
+      gio_hien_tai: clock,
+      // Hôm nay tính đến giờ hiện tại (giờ làm 8h–17h) — sáng sớm số còn ít là bình thường.
+      ket_qua_hom_nay_den_gio: homNay,
       ket_qua_hom_qua: homQua,
-      ket_qua_thang_nay: thangNay,
+      ket_qua_tuan_nay: { tu: weekStart, den: day, ...tuanNay },
+      ket_qua_tuan_truoc_cung_ky: {
+        tu: prevWeekStart,
+        den: addDays(prevWeekStart, weekday),
+        ...tuanTruocCungKy,
+      },
+      ket_qua_thang_nay: { tu: monthStart, den: day, ...thangNay },
+      ket_qua_thang_truoc_cung_ky: {
+        tu: prevMonthStart,
+        den: prevMonthSameDay,
+        ...thangTruocCungKy,
+      },
+      ket_qua_ca_thang_truoc: thangTruoc,
+      so_lan_di_muon_tuan_nay: diMuonTuanNay,
+      so_lan_di_muon_tuan_truoc: diMuonTuanTruoc,
       so_lan_di_muon_thang_nay: diMuon,
-      ket_qua_thang_truoc: thangTruoc,
       so_lan_di_muon_thang_truoc: diMuonThangTruoc,
       // Đếm theo ngày lịch giờ VN (hỏi hôm nay = 0, hôm qua = 1) — trước đây đếm 24h nên ra "bơ em 0 ngày".
       so_ngay_chua_hoi_tro_ly_ai: lastChat
@@ -659,7 +700,10 @@ export class AiAssistantService {
             `Bạn là "${cfg.assistantName}", trợ lý AI trong phần mềm tuyển dụng / cung ứng lao động. Viết câu cho bong bóng suy nghĩ hiện cạnh biểu tượng của bạn trên màn hình của 1 nhân viên.`,
             'Viết 5 câu tiếng Việt, mỗi câu 1 dòng, tối đa 90 ký tự, có 1–2 emoji. Gọi người đó bằng tên (bỏ họ), xưng "em".',
             'Giọng hài hước, lém lỉnh, cà khịa có duyên như đồng nghiệp thân: khen kiểu cà khịa khi số tốt, trách yêu / dỗi khi số kém hoặc đi muộn, và 1 câu về chuyện hỏi em theo so_ngay_chua_hoi_tro_ly_ai: 0 = hôm nay đã hỏi → khen/trêu kiểu "nay chăm hỏi em thế", KHÔNG dỗi; 1 = hỏi lần cuối hôm qua → nhắc nhẹ kiểu "mới xa em 1 hôm đã quên rồi à"; từ 2 trở lên hoặc chưa hỏi lần nào → hờn dỗi vì bị bơ. Không bao giờ viết "0 ngày" hay "0 lần" nghe vô lý.',
-            'Có ít nhất 1 câu về tháng trước (ket_qua_thang_truoc, so_lan_di_muon_thang_truoc): khen nếu tốt, cà khịa nếu kém, hoặc so với tháng này (tăng/giảm). Nếu đầu tháng số tháng này còn ít thì đừng chê tháng này.',
+            // So sánh có logic (user 2026-12-03: soi hôm qua, hôm nay, tuần trước, tuần này — không chỉ tháng).
+            'Các câu về số liệu phải RẢI ĐỀU nhiều mốc, mỗi câu 1 mốc khác nhau, chọn mốc có chuyện đáng nói nhất: hôm nay, hôm qua, tuần này so tuần trước, tháng này so tháng trước. Không dồn hết vào tháng.',
+            'SO SÁNH PHẢI CÔNG BẰNG: tuần này so với ket_qua_tuan_truoc_cung_ky (cùng số ngày, đã ghi từ–đến), tháng này so với ket_qua_thang_truoc_cung_ky — KHÔNG so tuần/tháng đang dở với cả tuần/tháng trước. ket_qua_ca_thang_truoc chỉ dùng để khen/chê riêng tháng trước. Hôm qua so với mốc trong Sổ tay (nếu có).',
+            'Hôm nay (ket_qua_hom_nay_den_gio) là số TÍNH ĐẾN gio_hien_tai: trước 11h số ít là bình thường → chỉ cổ vũ / giục nhẹ, không chê; buổi chiều mới được cà khịa nếu vẫn thấp. Tăng/giảm phải nói đúng chiều và đúng con số (tính hiệu số hoặc %, đừng đoán). Hai mốc bằng nhau thì nói "giữ phong độ", đừng bảo tăng/giảm.',
             'BÁM SỐ LIỆU được đưa — nhắc con số cụ thể. Số liệu null nghĩa là không có, đừng bịa. Không khuyên uống nước, nghỉ ngơi, giữ sức khoẻ. Không xúc phạm, không thô tục.',
             'Nếu co_cau_tro_chuyen = true thì thay 1 câu bằng câu trêu chuyện đời thường không cần số liệu, kiểu "Hôm nay đi làm đánh son hay để mặt mộc đấy 💄", "Sáng nay ăn sáng chưa mà mặt nghiêm thế 😏", "Áo hôm nay xinh thế, định đi hẹn hò à 👀" — tự nghĩ câu mới, hợp với tên người (không chắc nam hay nữ thì chọn chủ đề chung: ăn sáng, cà phê, ngủ dậy muộn, cuối tuần đi đâu…). Mức trêu theo Sổ tay công ty (nếu có); không động đến lòng tự trọng.',
             'Chỉ trả về 5 dòng, không đánh số, không gạch đầu dòng, không giải thích.',

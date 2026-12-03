@@ -364,16 +364,21 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
   useEffect(() => {
     if (page || !canUse) return;
     let cancelled = false;
-    // Câu AI tự nghĩ mỗi ngày theo số liệu của người dùng + câu Admin soạn.
-    clientApi<{ thoughts?: string[] }>("/ai-assistant/thoughts")
-      .then((s) => {
-        if (!cancelled) setThoughts(s.thoughts ?? []);
-      })
-      .catch(() => {
-        /* không có quyền / lỗi mạng → không hiện bong bóng */
-      });
+    // Câu AI tự nghĩ theo số liệu của người dùng + câu Admin soạn. Máy chủ nghĩ lại 3 lần/ngày
+    // (sáng / sau 12h / sau 15h) → hỏi lại mỗi 30 phút để ai mở cả ngày vẫn nhận câu mới (2026-12-03).
+    const load = () =>
+      clientApi<{ thoughts?: string[] }>("/ai-assistant/thoughts")
+        .then((s) => {
+          if (!cancelled) setThoughts((prev) => (JSON.stringify(prev) === JSON.stringify(s.thoughts ?? []) ? prev : (s.thoughts ?? [])));
+        })
+        .catch(() => {
+          /* không có quyền / lỗi mạng → không hiện bong bóng */
+        });
+    void load();
+    const timer = window.setInterval(load, 30 * 60_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [page, canUse]);
 
