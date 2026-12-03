@@ -161,6 +161,11 @@ export function ShuttleSheetSyncModal({
       }
     >
       <div className="space-y-4 text-sm">
+        {config?.configured && (
+          <p className="text-xs text-slate-500">
+            Phần mềm tự đồng bộ tab tháng này mỗi 10 phút. Bấm Đồng bộ khi cần cập nhật ngay.
+          </p>
+        )}
         {config && !config.configured && !isAdmin && (
           <p className="text-slate-600">
             Chưa cài đặt Google Sheet — nhờ Admin mở cửa sổ này để dán link sheet và chìa khoá robot.

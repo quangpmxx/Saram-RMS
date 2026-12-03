@@ -1,9 +1,17 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
+import { randomBytes } from 'node:crypto';
+import { hashPassword } from '../common/utils/password.util';
+import {
+  SYSTEM_FULL_NAME,
+  SYSTEM_USERNAME,
+} from '../common/utils/system-account.util';
 import { Workbook } from 'exceljs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -73,6 +81,9 @@ export function pickCurrentMonthTab(
  */
 @Injectable()
 export class ShuttleSheetService {
+  private readonly logger = new Logger(ShuttleSheetService.name);
+  private autoSyncing = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -169,13 +180,68 @@ export class ShuttleSheetService {
     };
   }
 
+  /**
+   * Tự đồng bộ tab tháng hiện tại mỗi 10 phút, phút 05/15/25/35/45/55 (user 2026-12-03: "đỡ phải ấn đồng bộ liên tục"; có dòng mới vẫn báo chuông).
+   * Như bấm nút Đồng bộ, đứng tên tài khoản "Hệ thống"; NV đưa đón chỉ tự nhận (không chắc → để trống).
+   * Chưa cài sheet / chưa có tab tháng này → bỏ qua; lỗi → ghi log, lượt sau thử lại.
+   */
+  // Phút 05, 15, 25…: lệch Marketing Hub (*/30) để không dồn cùng lúc.
+  @Cron('5-59/10 * * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async autoSync(): Promise<void> {
+    if (this.autoSyncing) return;
+    this.autoSyncing = true;
+    try {
+      if (!(await this.prisma.shuttleSheetConfig.findFirst())) return;
+      const system: AuthenticatedUser = {
+        id: await this.systemAccountId(),
+        role: 'admin',
+        sessionId: 'auto-sheet-sync',
+      };
+      const res = await this.commit(undefined, {}, system);
+      if (res.created || res.updated) {
+        this.logger.log(
+          `Tự đồng bộ Google Sheet đưa đón: thêm ${res.created}, cập nhật ${res.updated} dòng`,
+        );
+      }
+    } catch (e) {
+      // Sheet chưa có tab tháng này (đầu tháng) → im lặng chờ lượt sau.
+      if (e instanceof BadRequestException && e.message === 'Chưa chọn tab') {
+        return;
+      }
+      this.logger.warn(`Tự đồng bộ Google Sheet đưa đón lỗi: ${String(e)}`);
+    } finally {
+      this.autoSyncing = false;
+    }
+  }
+
+  /** Tài khoản "Hệ thống" (khoá) — giống Tải data cũ; chưa có thì tạo 1 lần. */
+  private async systemAccountId(): Promise<string> {
+    const found = await this.prisma.account.findUnique({
+      where: { username: SYSTEM_USERNAME },
+      select: { id: true },
+    });
+    if (found) return found.id;
+    const created = await this.prisma.account.create({
+      data: {
+        username: SYSTEM_USERNAME,
+        fullName: SYSTEM_FULL_NAME,
+        role: 'admin',
+        status: 'inactive',
+        passwordHash: await hashPassword(randomBytes(24).toString('hex')),
+      },
+      select: { id: true },
+    });
+    return created.id;
+  }
+
+  /** tab bỏ trống (tự đồng bộ) → tab của tháng hiện tại. */
   async commit(
-    tab: string,
+    tabArg: string | undefined,
     driverMapping: DriverMapping,
     user: AuthenticatedUser,
   ) {
-    const { parsed } = await this.load(tab);
-    if (!parsed) throw new BadRequestException('Chưa chọn tab');
+    const { parsed, tab } = await this.load(tabArg);
+    if (!parsed || !tab) throw new BadRequestException('Chưa chọn tab');
     const driverIds = new Set(parsed.driverAccounts.map((a) => a.id));
     for (const id of Object.values(driverMapping)) {
       if (id !== null && (typeof id !== 'string' || !driverIds.has(id))) {
@@ -228,6 +294,15 @@ export class ShuttleSheetService {
     if (plan.creates.length) {
       void this.shuttleService.notifyBulkImported(plan.creates.length, user);
     }
+    // Đổi Tình trạng đón / Kết quả PV (có giá trị mới) → báo như sửa tay (2026-12-03).
+    const changes = plan.updates
+      .map((u) => ({
+        id: u.id,
+        status: !!u.patch.status,
+        result: !!u.patch.interviewResult,
+      }))
+      .filter((c) => c.status || c.result);
+    void this.shuttleService.notifySheetChanges(changes, user);
     return { created: plan.creates.length, updated: plan.updates.length };
   }
 

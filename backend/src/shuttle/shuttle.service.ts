@@ -524,9 +524,51 @@ export class ShuttleService {
    * "<tên> đã nhập đưa đón: N lao động" cho MỌI tài khoản đang xem được Danh sách đưa đón.
    * Lỗi gửi thông báo không làm hỏng lần đồng bộ.
    */
+  /**
+   * Đồng bộ Google Sheet đổi Tình trạng đón / Kết quả PV (user 2026-12-03: "vẫn báo đã đón, chưa đón
+   * được, đỗ, trượt") → báo từng dòng y như sửa tay. Quá 30 dòng 1 lượt (vd lượt đầu sheet lệch nhiều)
+   * → 1 thông báo gộp, tránh hàng chục popup kèm âm thanh.
+   */
+  async notifySheetChanges(
+    changes: { id: string; status: boolean; result: boolean }[],
+    currentUser: AuthenticatedUser,
+  ): Promise<void> {
+    if (!changes.length) return;
+    if (changes.length > 30) {
+      await this.notifyBulkImported(
+        changes.length,
+        currentUser,
+        'đã cập nhật Tình trạng đón / Kết quả PV',
+      );
+      return;
+    }
+    try {
+      const records = await this.prisma.shuttleRecord.findMany({
+        where: { id: { in: changes.map((c) => c.id) } },
+        include: SHUTTLE_INCLUDE,
+      });
+      const byId = new Map(records.map((r) => [r.id, r]));
+      for (const c of changes) {
+        const record = byId.get(c.id);
+        if (!record) continue;
+        if (c.status && record.status) {
+          await this.emitNotice('status', record, currentUser);
+        }
+        if (c.result && record.interviewResult) {
+          await this.emitNotice('interview_result', record, currentUser);
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo đồng bộ sheet: ${String(error)}`,
+      );
+    }
+  }
+
   async notifyBulkImported(
     count: number,
     currentUser: AuthenticatedUser,
+    action = 'đã nhập đưa đón',
   ): Promise<void> {
     try {
       const [actor, accounts] = await Promise.all([
@@ -539,7 +581,7 @@ export class ShuttleService {
           select: { id: true, role: true },
         }),
       ]);
-      const content = `${actor?.fullName ?? 'Quản lý'} đã nhập đưa đón: ${count} lao động`;
+      const content = `${actor?.fullName ?? 'Quản lý'} ${action}: ${count} lao động`;
       const now = new Date();
       await Promise.all(
         accounts.map(async (account) => {
