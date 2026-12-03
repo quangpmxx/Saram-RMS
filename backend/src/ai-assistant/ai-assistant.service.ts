@@ -514,6 +514,7 @@ export class AiAssistantService {
         encryptedKey: true,
         model: true,
         assistantName: true,
+        knowledge: true,
         thoughts: true,
         monthlyBudgetUsd: true,
         costMonth: true,
@@ -553,13 +554,37 @@ export class AiAssistantService {
 
   private async makeThoughts(
     user: AuthenticatedUser,
-    cfg: { encryptedKey: string; model: string; assistantName: string },
+    cfg: {
+      encryptedKey: string;
+      model: string;
+      assistantName: string;
+      knowledge: string | null;
+    },
     day: string,
   ): Promise<string[]> {
     const yesterday = new Date(Date.parse(`${day}T00:00:00.000Z`) - 86_400_000)
       .toISOString()
       .slice(0, 10);
     const monthStart = `${day.slice(0, 8)}01`;
+    // Tháng trước (user 2026-12-03: cà khịa / khen cả số tháng trước).
+    const prevMonthEnd = new Date(
+      Date.parse(`${monthStart}T00:00:00.000Z`) - 86_400_000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    const prevMonthStart = `${prevMonthEnd.slice(0, 8)}01`;
+    const lateCount = (from: string, toExclusive: string) =>
+      this.prisma.checkinRecord.count({
+        where: {
+          accountId: user.id,
+          isVoided: false,
+          lateMinutes: { gt: 0 },
+          attendanceDate: {
+            gte: new Date(`${from}T00:00:00.000Z`),
+            lt: new Date(`${toExclusive}T00:00:00.000Z`),
+          },
+        },
+      });
     const perf = async (from: string, to: string) => {
       if (!(await this.moduleOk(user, 'dashboard'))) return null;
       const rows = await this.dashboard
@@ -577,21 +602,24 @@ export class AiAssistantService {
           }
         : null;
     };
-    const [me, homQua, thangNay, diMuon, lastChat] = await Promise.all([
+    const [
+      me,
+      homQua,
+      thangNay,
+      thangTruoc,
+      diMuon,
+      diMuonThangTruoc,
+      lastChat,
+    ] = await Promise.all([
       this.prisma.account.findUnique({
         where: { id: user.id },
         select: { fullName: true },
       }),
       perf(yesterday, yesterday),
       perf(monthStart, day),
-      this.prisma.checkinRecord.count({
-        where: {
-          accountId: user.id,
-          isVoided: false,
-          lateMinutes: { gt: 0 },
-          attendanceDate: { gte: new Date(`${monthStart}T00:00:00.000Z`) },
-        },
-      }),
+      perf(prevMonthStart, prevMonthEnd),
+      lateCount(monthStart, '9999-12-31'),
+      lateCount(prevMonthStart, monthStart),
       this.prisma.aiChatLog.findFirst({
         where: { accountId: user.id },
         orderBy: { createdAt: 'desc' },
@@ -604,11 +632,20 @@ export class AiAssistantService {
         new Date(`${day}T00:00:00.000Z`).getUTCDay()
       ],
       ten: me?.fullName ?? '',
+      // Thỉnh thoảng (~1/3 số ngày) chen 1 câu trêu đời thường kiểu "đánh son hay mặt mộc" (user 2026-12-02).
+      co_cau_tro_chuyen: Math.random() < 0.35,
       ket_qua_hom_qua: homQua,
       ket_qua_thang_nay: thangNay,
       so_lan_di_muon_thang_nay: diMuon,
+      ket_qua_thang_truoc: thangTruoc,
+      so_lan_di_muon_thang_truoc: diMuonThangTruoc,
+      // Đếm theo ngày lịch giờ VN (hỏi hôm nay = 0, hôm qua = 1) — trước đây đếm 24h nên ra "bơ em 0 ngày".
       so_ngay_chua_hoi_tro_ly_ai: lastChat
-        ? Math.floor((Date.now() - lastChat.createdAt.getTime()) / 86_400_000)
+        ? Math.round(
+            (Date.parse(`${day}T00:00:00.000Z`) -
+              Date.parse(`${vnDateOnly(lastChat.createdAt)}T00:00:00.000Z`)) /
+              86_400_000,
+          )
         : 'chưa hỏi lần nào',
     };
     const apiKey = decryptToken(cfg.encryptedKey, this.tokenKey());
@@ -621,9 +658,15 @@ export class AiAssistantService {
           systemInstruction: [
             `Bạn là "${cfg.assistantName}", trợ lý AI trong phần mềm tuyển dụng / cung ứng lao động. Viết câu cho bong bóng suy nghĩ hiện cạnh biểu tượng của bạn trên màn hình của 1 nhân viên.`,
             'Viết 5 câu tiếng Việt, mỗi câu 1 dòng, tối đa 90 ký tự, có 1–2 emoji. Gọi người đó bằng tên (bỏ họ), xưng "em".',
-            'Giọng: trêu chọc, khen kiểu cà khịa khi số tốt, trách yêu / dỗi khi số kém hoặc đi muộn, và ít nhất 1 câu hờn dỗi vì người đó lâu không hỏi chuyện em (dựa vào số ngày chưa hỏi).',
+            'Giọng hài hước, lém lỉnh, cà khịa có duyên như đồng nghiệp thân: khen kiểu cà khịa khi số tốt, trách yêu / dỗi khi số kém hoặc đi muộn, và 1 câu về chuyện hỏi em theo so_ngay_chua_hoi_tro_ly_ai: 0 = hôm nay đã hỏi → khen/trêu kiểu "nay chăm hỏi em thế", KHÔNG dỗi; 1 = hỏi lần cuối hôm qua → nhắc nhẹ kiểu "mới xa em 1 hôm đã quên rồi à"; từ 2 trở lên hoặc chưa hỏi lần nào → hờn dỗi vì bị bơ. Không bao giờ viết "0 ngày" hay "0 lần" nghe vô lý.',
+            'Có ít nhất 1 câu về tháng trước (ket_qua_thang_truoc, so_lan_di_muon_thang_truoc): khen nếu tốt, cà khịa nếu kém, hoặc so với tháng này (tăng/giảm). Nếu đầu tháng số tháng này còn ít thì đừng chê tháng này.',
             'BÁM SỐ LIỆU được đưa — nhắc con số cụ thể. Số liệu null nghĩa là không có, đừng bịa. Không khuyên uống nước, nghỉ ngơi, giữ sức khoẻ. Không xúc phạm, không thô tục.',
+            'Nếu co_cau_tro_chuyen = true thì thay 1 câu bằng câu trêu chuyện đời thường không cần số liệu, kiểu "Hôm nay đi làm đánh son hay để mặt mộc đấy 💄", "Sáng nay ăn sáng chưa mà mặt nghiêm thế 😏", "Áo hôm nay xinh thế, định đi hẹn hò à 👀" — tự nghĩ câu mới, hợp với tên người (không chắc nam hay nữ thì chọn chủ đề chung: ăn sáng, cà phê, ngủ dậy muộn, cuối tuần đi đâu…). Mức trêu theo Sổ tay công ty (nếu có); không động đến lòng tự trọng.',
             'Chỉ trả về 5 dòng, không đánh số, không gạch đầu dòng, không giải thích.',
+            // Sổ tay công ty (Cài đặt AI) — bong bóng cũng đọc như khung chat (user 2026-12-03).
+            cfg.knowledge
+              ? `\n## Sổ tay công ty (để hiểu công ty, cách gọi, chuyện nội bộ — giúp câu nghĩ hợp lý, đúng chất công ty)\n${cfg.knowledge.slice(0, 30_000)}`
+              : '',
           ].join('\n'),
           contents: [
             { role: 'user', parts: [{ text: JSON.stringify(facts) }] },

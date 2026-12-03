@@ -256,6 +256,21 @@ const THOUGHT_SHOW_MS = 12_000;
 // Nhớ lần hiện gần nhất + câu tiếp theo theo máy. Tải lại trang → hiện sau 5 giây (user 2026-12-02), rồi 15 phút/lần.
 const THOUGHT_AT_KEY = "ai-thought-at";
 const THOUGHT_IDX_KEY = "ai-thought-idx";
+// Câu bong bóng vừa hiện — câu hỏi kế tiếp (trong 30 phút) gửi kèm như lời AI vừa nói, để AI hiểu
+// người dùng đang đáp lại câu đó ("Sao bơ em?" → "Bơ gì đâu") — user 2026-12-03. Dùng 1 lần rồi xoá.
+const THOUGHT_LAST_KEY = "ai-thought-last";
+const THOUGHT_REPLY_MS = 30 * 60_000;
+
+function takeLastThought(): string | null {
+  try {
+    const raw = localStorage.getItem(THOUGHT_LAST_KEY);
+    localStorage.removeItem(THOUGHT_LAST_KEY);
+    const t = raw ? (JSON.parse(raw) as { text?: string; at?: number }) : null;
+    return t?.text && Date.now() - (t.at ?? 0) < THOUGHT_REPLY_MS ? t.text : null;
+  } catch {
+    return null;
+  }
+}
 
 function readCorner(): Corner {
   try {
@@ -378,6 +393,7 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
       try {
         localStorage.setItem(THOUGHT_AT_KEY, String(Date.now()));
         localStorage.setItem(THOUGHT_IDX_KEY, String((idx + 1) % thoughts.length));
+        localStorage.setItem(THOUGHT_LAST_KEY, JSON.stringify({ text: thoughts[idx % thoughts.length], at: Date.now() }));
       } catch {
         /* bỏ qua */
       }
@@ -650,6 +666,16 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
   }
 
   async function askAi(question: string, viaVoice = false): Promise<string> {
+    const said = takeLastThought();
+    if (said) {
+      // Lời AI vừa nói trên bong bóng → nối vào lịch sử như 1 lượt của AI (gộp nếu lượt cuối đã là AI).
+      const h = historyRef.current;
+      const last = h[h.length - 1];
+      historyRef.current =
+        last?.role === "model"
+          ? [...h.slice(0, -1), { role: "model" as const, text: `${last.text}\n\n${said}` }]
+          : [...h, { role: "model" as const, text: said }];
+    }
     const r = await clientApi<{ answer: string }>("/ai-assistant/ask", {
       method: "POST",
       body: JSON.stringify({ question, history: historyRef.current.slice(-8), via_voice: viaVoice }),
@@ -1137,7 +1163,7 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
             </svg>
             <button
               type="button"
-              className="relative block min-w-28 px-6 py-5 text-center text-[13px] leading-snug font-medium text-slate-800"
+              className="relative block min-w-28 px-7 pt-8 pb-7 text-center text-[13px] leading-snug font-medium text-[#1e293b]"
               onClick={() => {
                 setThought(null);
                 if (!window.matchMedia("(min-width: 640px)").matches) router.push(AI_CHAT_PATH);
@@ -1150,13 +1176,13 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
               type="button"
               aria-label="Ẩn bong bóng"
               onClick={() => setThought(null)}
-              className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-800 bg-white text-slate-800 hover:bg-slate-100"
+              className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#1e293b] bg-[#ffffff] text-[#1e293b] hover:bg-[#f1f5f9]"
             >
               <X className="h-3 w-3" strokeWidth={3} />
             </button>
           </div>
-          <span className={cn("h-4 w-4 rounded-full border-[2.5px] border-slate-800 bg-white", corner[1] === "r" ? "mr-16" : "ml-16")} />
-          <span className={cn("h-2.5 w-2.5 rounded-full border-2 border-slate-800 bg-white", corner[1] === "r" ? "mr-12" : "ml-12")} />
+          <span className={cn("h-4 w-4 rounded-full border-[2.5px] border-[#1e293b] bg-[#ffffff]", corner[1] === "r" ? "mr-16" : "ml-16")} />
+          <span className={cn("h-2.5 w-2.5 rounded-full border-2 border-[#1e293b] bg-[#ffffff]", corner[1] === "r" ? "mr-12" : "ml-12")} />
         </div>
       )}
 
