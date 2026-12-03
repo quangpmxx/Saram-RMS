@@ -59,7 +59,7 @@ export function CollapsibleSidebar({ navItems }: { navItems: NavItem[] }) {
         "absolute inset-y-0 left-0 flex flex-col transition-[width,box-shadow] duration-200 ease-out",
         birthdayActive
           ? "bg-gradient-to-b from-pink-700 via-fuchsia-800 to-brand-950"
-          : "bg-gradient-to-b from-brand-900 to-brand-950",
+          : "app-sidebar bg-gradient-to-b from-brand-900 to-brand-950",
         isExpanded ? "w-56 shadow-2xl" : "w-16",
       )}
     >

@@ -31,8 +31,15 @@ interface UiThemeValue {
 
 const UiThemeContext = createContext<UiThemeValue | null>(null);
 
+/** Màu thanh trạng thái / thanh địa chỉ trên điện thoại (thẻ meta theme-color, mặc định trắng ở app/layout.tsx). */
+function setBrowserBarColor(dark: boolean) {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#000000" : "#ffffff");
+}
+
 function applyTheme(theme: UiTheme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  // Điện thoại: đầu màn hình đen theo giao diện Tối (user 2026-12-03 rà soát mobile).
+  setBrowserBarColor(theme === "dark");
   try {
     localStorage.setItem(UI_THEME_STORAGE_KEY, theme);
   } catch {
@@ -51,7 +58,13 @@ export function UiThemeProvider({ initialTheme, children }: { initialTheme: UiTh
   }, [effectiveTheme]);
 
   // Rời khu vực đăng nhập (vd về /login) → trả lại giao diện sáng.
-  useLayoutEffect(() => () => document.documentElement.classList.remove("dark"), []);
+  useLayoutEffect(
+    () => () => {
+      document.documentElement.classList.remove("dark");
+      setBrowserBarColor(false);
+    },
+    [],
+  );
 
   const setTheme = useCallback(
     async (next: UiTheme) => {

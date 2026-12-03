@@ -45,7 +45,7 @@ export function Logo({
   const content = (
     <div className={cn("flex items-center gap-2.5", className)}>
       <div
-        className="relative shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-black/5"
+        className="relative shrink-0 overflow-hidden rounded-lg bg-[#ffffff] ring-1 ring-black/5"
         style={{ width: px, height: px }}
       >
         <Image src="/dai-viet-mark.png" alt="Đại Việt" fill sizes={`${px}px`} className="object-contain p-0.5" />

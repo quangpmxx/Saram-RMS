@@ -70,7 +70,7 @@ export function CareNoteCell({
   }
 
   if (notes.length === 0) {
-    return <p className="text-xs text-slate-400">Chưa có ghi chú chăm sóc</p>;
+    return <p className="text-xs text-slate-500">Chưa có ghi chú chăm sóc</p>;
   }
 
   return (

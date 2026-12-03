@@ -668,8 +668,8 @@ function Funnel({ p }: { p: PeriodStats | undefined }) {
 }
 
 const MEDALS = [
-  "bg-amber-400 text-white",
-  "bg-slate-400 text-white",
+  "bg-amber-400 text-[#451a03]",
+  "bg-slate-400 text-[#1e293b]",
   "bg-orange-700/80 text-white",
 ];
 
@@ -763,7 +763,7 @@ function Pie({
     <div className="flex items-center gap-3">
       <div className="relative size-32 shrink-0 sm:size-40">
         <svg viewBox="0 0 180 180" className="size-full overflow-visible">
-          {total === 0 && <circle cx={CX} cy={CY} r={R} fill="#f1f5f9" />}
+          {total === 0 && <circle cx={CX} cy={CY} r={R} fill="var(--color-slate-100)" />}
           {total > 0 &&
             wedges
               .filter((w) => w.sl.value > 0)
@@ -783,7 +783,7 @@ function Pie({
                   <path
                     d={w.d}
                     fill={w.sl.color}
-                    stroke="#fff"
+                    stroke="var(--chart-surface, #fff)"
                     strokeWidth="2"
                     strokeLinejoin="round"
                   />
@@ -929,7 +929,7 @@ function MonthBars({
               x2={W - 8}
               y1={y(t)}
               y2={y(t)}
-              stroke="#e2e8f0"
+              stroke="var(--color-slate-200)"
               strokeDasharray={t === 0 ? undefined : "3 4"}
             />
             <text
@@ -937,7 +937,7 @@ function MonthBars({
               y={y(t) + 4}
               textAnchor="end"
               fontSize="11"
-              fill="#94a3b8"
+              fill="var(--color-slate-400)"
             >
               {format(t)}
             </text>
@@ -960,9 +960,9 @@ function MonthBars({
                 rx="6"
                 fill={
                   hover === i
-                    ? "#f1f5f9"
+                    ? "var(--color-slate-100)"
                     : highlight === i + 1
-                      ? "#eff6ff"
+                      ? "var(--chart-highlight, #eff6ff)"
                       : "transparent"
                 }
               />
@@ -986,7 +986,7 @@ function MonthBars({
                 y={H - 6}
                 textAnchor="middle"
                 fontSize="11"
-                fill={highlight === i + 1 ? "#1d4ed8" : "#64748b"}
+                fill={highlight === i + 1 ? "var(--chart-accent-text, #1d4ed8)" : "var(--color-slate-500)"}
                 fontWeight={highlight === i + 1 ? 700 : 400}
               >
                 T{i + 1}

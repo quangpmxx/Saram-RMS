@@ -6,155 +6,192 @@
  */
 html.dark {
   color-scheme: dark;
-  --background: #0b1120;
-  --foreground: #d7dfe9;
-  --color-slate-50: #0b1120;
-  --color-gray-50: #0b1120;
-  --color-slate-100: #1a2436;
-  --color-gray-100: #1a2436;
-  --color-slate-200: #263247;
-  --color-gray-200: #263247;
-  --color-slate-300: #3b4a63;
-  --color-gray-300: #3b4a63;
-  --color-slate-400: #7a8aa3;
-  --color-gray-400: #7a8aa3;
-  --color-slate-500: #94a3b8;
-  --color-gray-500: #94a3b8;
-  --color-slate-600: #b4c0d0;
-  --color-gray-600: #b4c0d0;
-  --color-slate-700: #cbd5e1;
-  --color-gray-700: #cbd5e1;
-  --color-slate-800: #e2e8f0;
-  --color-gray-800: #e2e8f0;
-  --color-slate-900: #f1f5f9;
-  --color-gray-900: #f1f5f9;
-  --color-slate-950: #f8fafc;
-  --color-gray-950: #f8fafc;
+  --background: #000000;
+  --foreground: #dddddd;
+  /* Biểu đồ SVG Dashboard (dashboard-charts.tsx dùng var(--chart-…, màu sáng)). */
+  --chart-surface: #121212;
+  --chart-highlight: color-mix(in srgb, #3b82f6 22%, #121212);
+  --chart-accent-text: #60a5fa;
+  --color-slate-50: #000000;
+  --color-gray-50: #000000;
+  --color-slate-100: #1c1c1c;
+  --color-gray-100: #1c1c1c;
+  --color-slate-200: #2a2a2a;
+  --color-gray-200: #2a2a2a;
+  --color-slate-300: #3d3d3d;
+  --color-gray-300: #3d3d3d;
+  --color-slate-400: #858585;
+  --color-gray-400: #858585;
+  --color-slate-500: #a1a1a1;
+  --color-gray-500: #a1a1a1;
+  --color-slate-600: #bdbdbd;
+  --color-gray-600: #bdbdbd;
+  --color-slate-700: #d4d4d4;
+  --color-gray-700: #d4d4d4;
+  --color-slate-800: #e5e5e5;
+  --color-gray-800: #e5e5e5;
+  --color-slate-900: #f2f2f2;
+  --color-gray-900: #f2f2f2;
+  --color-slate-950: #fafafa;
+  --color-gray-950: #fafafa;
 }
 html.dark * {
-  scrollbar-color: #3b4a63 transparent;
+  scrollbar-color: #3d3d3d transparent;
 }
 /* Nền tối dạng tooltip/lớp phủ: thang slate đã đảo nên giữ lại nền tối. */
-html.dark .bg-slate-900 { background-color: #1e293b; }
-html.dark .bg-slate-900\/50 { background-color: rgb(2 6 23 / 0.6); }
-html.dark .bg-slate-800 { background-color: #273449; }
+html.dark .bg-slate-900 { background-color: #262626; }
+html.dark .bg-slate-900\/50 { background-color: rgb(0 0 0 / 0.65); }
+html.dark .bg-slate-800 { background-color: #2e2e2e; }
+/* Menu trái (máy tính + điện thoại) đen theo nền (user 2026-12-03); ngày sinh nhật không có class này. */
+html.dark .app-sidebar { background-image: none; background-color: #0d0d0d; border-right: 1px solid #262626; }
+/* Kẻ dòng xanh các bảng (Danh sách data, Báo cáo, Dashboard) quá nổi trên nền đen → xám mờ (user 2026-12-03). */
+html.dark .divide-brand-400 > :not(:last-child),
+html.dark .border-brand-400 { border-color: #333333; }
+/* Tiêu đề trang trắng hẳn trên nền đen (user 2026-12-03). */
+html.dark h1.page-title { color: #ffffff; }
+/* Logo mờ giữa trang: ẩn hẳn ở giao diện Tối (user 2026-12-03). */
+html.dark img.app-watermark { display: none; }
 /* Logo/ảnh nền trắng: giảm chói. */
 html.dark img { filter: brightness(0.92); }
 
-html.dark .bg-accent-50 { background-color: color-mix(in srgb, #f97316 12%, #111a2b); }
-html.dark .bg-accent-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #f97316 12%, #111a2b) 60%, transparent); }
-html.dark .bg-amber-100 { background-color: color-mix(in srgb, #f59e0b 20%, #111a2b); }
-html.dark .bg-amber-50 { background-color: color-mix(in srgb, #f59e0b 12%, #111a2b); }
-html.dark .bg-amber-50\/50 { background-color: color-mix(in srgb, color-mix(in srgb, #f59e0b 12%, #111a2b) 50%, transparent); }
-html.dark .bg-amber-50\/70 { background-color: color-mix(in srgb, color-mix(in srgb, #f59e0b 12%, #111a2b) 70%, transparent); }
-html.dark .bg-blue-100 { background-color: color-mix(in srgb, #3b82f6 20%, #111a2b); }
-html.dark .bg-blue-50 { background-color: color-mix(in srgb, #3b82f6 12%, #111a2b); }
-html.dark .bg-brand-100\/70 { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 20%, #111a2b) 70%, transparent); }
-html.dark .bg-brand-50 { background-color: color-mix(in srgb, #3b82f6 12%, #111a2b); }
-html.dark .bg-brand-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #111a2b) 60%, transparent); }
-html.dark .bg-brand-50\/95 { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #111a2b) 95%, transparent); }
-html.dark .bg-emerald-100 { background-color: color-mix(in srgb, #10b981 20%, #111a2b); }
-html.dark .bg-emerald-50 { background-color: color-mix(in srgb, #10b981 12%, #111a2b); }
-html.dark .bg-emerald-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #10b981 12%, #111a2b) 40%, transparent); }
-html.dark .bg-emerald-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #10b981 12%, #111a2b) 60%, transparent); }
-html.dark .bg-indigo-100 { background-color: color-mix(in srgb, #6366f1 20%, #111a2b); }
-html.dark .bg-indigo-50 { background-color: color-mix(in srgb, #6366f1 12%, #111a2b); }
-html.dark .bg-orange-100 { background-color: color-mix(in srgb, #f97316 20%, #111a2b); }
-html.dark .bg-orange-200 { background-color: color-mix(in srgb, #f97316 30%, #111a2b); }
-html.dark .bg-orange-50 { background-color: color-mix(in srgb, #f97316 12%, #111a2b); }
-html.dark .bg-orange-50\/50 { background-color: color-mix(in srgb, color-mix(in srgb, #f97316 12%, #111a2b) 50%, transparent); }
-html.dark .bg-pink-50 { background-color: color-mix(in srgb, #ec4899 12%, #111a2b); }
-html.dark .bg-pink-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #ec4899 12%, #111a2b) 40%, transparent); }
-html.dark .bg-pink-50\/90 { background-color: color-mix(in srgb, color-mix(in srgb, #ec4899 12%, #111a2b) 90%, transparent); }
-html.dark .bg-purple-100 { background-color: color-mix(in srgb, #a855f7 20%, #111a2b); }
-html.dark .bg-purple-50 { background-color: color-mix(in srgb, #a855f7 12%, #111a2b); }
-html.dark .bg-red-100 { background-color: color-mix(in srgb, #ef4444 20%, #111a2b); }
-html.dark .bg-red-50 { background-color: color-mix(in srgb, #ef4444 12%, #111a2b); }
-html.dark .bg-red-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #ef4444 12%, #111a2b) 60%, transparent); }
-html.dark .bg-rose-50 { background-color: color-mix(in srgb, #f43f5e 12%, #111a2b); }
-html.dark .bg-sky-100 { background-color: color-mix(in srgb, #0ea5e9 20%, #111a2b); }
-html.dark .bg-sky-50 { background-color: color-mix(in srgb, #0ea5e9 12%, #111a2b); }
-html.dark .bg-teal-50 { background-color: color-mix(in srgb, #14b8a6 12%, #111a2b); }
-html.dark .bg-violet-100 { background-color: color-mix(in srgb, #8b5cf6 20%, #111a2b); }
-html.dark .bg-violet-50 { background-color: color-mix(in srgb, #8b5cf6 12%, #111a2b); }
-html.dark .bg-violet-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #111a2b) 40%, transparent); }
-html.dark .bg-white { background-color: #111a2b; }
-html.dark .bg-white\/25 { background-color: color-mix(in srgb, #111a2b 25%, transparent); }
-html.dark .bg-white\/80 { background-color: color-mix(in srgb, #111a2b 80%, transparent); }
-html.dark .bg-white\/90 { background-color: color-mix(in srgb, #111a2b 90%, transparent); }
-html.dark .bg-white\/95 { background-color: color-mix(in srgb, #111a2b 95%, transparent); }
-html.dark .border-accent-200 { border-color: color-mix(in srgb, #f97316 36%, #111a2b); }
-html.dark .border-amber-200 { border-color: color-mix(in srgb, #f59e0b 36%, #111a2b); }
-html.dark .border-amber-300 { border-color: color-mix(in srgb, #f59e0b 48%, #111a2b); }
-html.dark .border-brand-200 { border-color: color-mix(in srgb, #3b82f6 36%, #111a2b); }
-html.dark .border-brand-300 { border-color: color-mix(in srgb, #3b82f6 48%, #111a2b); }
-html.dark .border-emerald-300 { border-color: color-mix(in srgb, #10b981 48%, #111a2b); }
-html.dark .border-orange-300 { border-color: color-mix(in srgb, #f97316 48%, #111a2b); }
-html.dark .border-pink-200 { border-color: color-mix(in srgb, #ec4899 36%, #111a2b); }
-html.dark .border-pink-200\/70 { border-color: color-mix(in srgb, color-mix(in srgb, #ec4899 36%, #111a2b) 70%, transparent); }
-html.dark .border-red-200 { border-color: color-mix(in srgb, #ef4444 36%, #111a2b); }
-html.dark .border-rose-200 { border-color: color-mix(in srgb, #f43f5e 36%, #111a2b); }
-html.dark .border-violet-100 { border-color: color-mix(in srgb, #8b5cf6 28%, #111a2b); }
-html.dark .border-violet-200 { border-color: color-mix(in srgb, #8b5cf6 36%, #111a2b); }
-html.dark .border-violet-300 { border-color: color-mix(in srgb, #8b5cf6 48%, #111a2b); }
-html.dark .disabled\:text-slate-400:disabled { color: #8a98ad; }
-html.dark .focus\:bg-white:focus { background-color: #111a2b; }
-html.dark .focus\:border-brand-300:focus { border-color: color-mix(in srgb, #3b82f6 48%, #111a2b); }
-html.dark .focus\:ring-violet-300:focus { --tw-ring-color: color-mix(in srgb, #8b5cf6 48%, #111a2b); }
-html.dark .group:hover .group-hover\:ring-brand-300 { --tw-ring-color: color-mix(in srgb, #3b82f6 48%, #111a2b); }
+html.dark .bg-accent-50 { background-color: color-mix(in srgb, #f97316 12%, #121212); }
+html.dark .bg-accent-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #f97316 12%, #121212) 40%, transparent); }
+html.dark .bg-accent-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #f97316 12%, #121212) 60%, transparent); }
+html.dark .bg-amber-100 { background-color: color-mix(in srgb, #f59e0b 20%, #121212); }
+html.dark .bg-amber-50 { background-color: color-mix(in srgb, #f59e0b 12%, #121212); }
+html.dark .bg-amber-50\/50 { background-color: color-mix(in srgb, color-mix(in srgb, #f59e0b 12%, #121212) 50%, transparent); }
+html.dark .bg-amber-50\/70 { background-color: color-mix(in srgb, color-mix(in srgb, #f59e0b 12%, #121212) 70%, transparent); }
+html.dark .bg-blue-100 { background-color: color-mix(in srgb, #3b82f6 20%, #121212); }
+html.dark .bg-blue-50 { background-color: color-mix(in srgb, #3b82f6 12%, #121212); }
+html.dark .bg-brand-100 { background-color: color-mix(in srgb, #3b82f6 20%, #121212); }
+html.dark .bg-brand-100\/70 { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 20%, #121212) 70%, transparent); }
+html.dark .bg-brand-300 { background-color: color-mix(in srgb, #3b82f6 42%, #121212); }
+html.dark .bg-brand-50 { background-color: color-mix(in srgb, #3b82f6 12%, #121212); }
+html.dark .bg-brand-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #121212) 60%, transparent); }
+html.dark .bg-brand-50\/95 { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #121212) 95%, transparent); }
+html.dark .bg-emerald-100 { background-color: color-mix(in srgb, #10b981 20%, #121212); }
+html.dark .bg-emerald-50 { background-color: color-mix(in srgb, #10b981 12%, #121212); }
+html.dark .bg-emerald-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #10b981 12%, #121212) 40%, transparent); }
+html.dark .bg-emerald-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #10b981 12%, #121212) 60%, transparent); }
+html.dark .bg-indigo-100 { background-color: color-mix(in srgb, #6366f1 20%, #121212); }
+html.dark .bg-indigo-50 { background-color: color-mix(in srgb, #6366f1 12%, #121212); }
+html.dark .bg-orange-100 { background-color: color-mix(in srgb, #f97316 20%, #121212); }
+html.dark .bg-orange-200 { background-color: color-mix(in srgb, #f97316 30%, #121212); }
+html.dark .bg-orange-300 { background-color: color-mix(in srgb, #f97316 42%, #121212); }
+html.dark .bg-orange-50 { background-color: color-mix(in srgb, #f97316 12%, #121212); }
+html.dark .bg-orange-50\/50 { background-color: color-mix(in srgb, color-mix(in srgb, #f97316 12%, #121212) 50%, transparent); }
+html.dark .bg-pink-50 { background-color: color-mix(in srgb, #ec4899 12%, #121212); }
+html.dark .bg-pink-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #ec4899 12%, #121212) 40%, transparent); }
+html.dark .bg-pink-50\/90 { background-color: color-mix(in srgb, color-mix(in srgb, #ec4899 12%, #121212) 90%, transparent); }
+html.dark .bg-purple-100 { background-color: color-mix(in srgb, #a855f7 20%, #121212); }
+html.dark .bg-purple-50 { background-color: color-mix(in srgb, #a855f7 12%, #121212); }
+html.dark .bg-red-100 { background-color: color-mix(in srgb, #ef4444 20%, #121212); }
+html.dark .bg-red-300 { background-color: color-mix(in srgb, #ef4444 42%, #121212); }
+html.dark .bg-red-50 { background-color: color-mix(in srgb, #ef4444 12%, #121212); }
+html.dark .bg-red-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #ef4444 12%, #121212) 40%, transparent); }
+html.dark .bg-red-50\/60 { background-color: color-mix(in srgb, color-mix(in srgb, #ef4444 12%, #121212) 60%, transparent); }
+html.dark .bg-rose-100 { background-color: color-mix(in srgb, #f43f5e 20%, #121212); }
+html.dark .bg-rose-50 { background-color: color-mix(in srgb, #f43f5e 12%, #121212); }
+html.dark .bg-sky-100 { background-color: color-mix(in srgb, #0ea5e9 20%, #121212); }
+html.dark .bg-sky-300 { background-color: color-mix(in srgb, #0ea5e9 42%, #121212); }
+html.dark .bg-sky-50 { background-color: color-mix(in srgb, #0ea5e9 12%, #121212); }
+html.dark .bg-slate-700 { background-color: #3a3a3a; }
+html.dark .bg-teal-50 { background-color: color-mix(in srgb, #14b8a6 12%, #121212); }
+html.dark .bg-violet-100 { background-color: color-mix(in srgb, #8b5cf6 20%, #121212); }
+html.dark .bg-violet-50 { background-color: color-mix(in srgb, #8b5cf6 12%, #121212); }
+html.dark .bg-violet-50\/40 { background-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #121212) 40%, transparent); }
+html.dark .bg-white { background-color: #121212; }
+html.dark .bg-white\/25 { background-color: color-mix(in srgb, #121212 25%, transparent); }
+html.dark .bg-white\/80 { background-color: color-mix(in srgb, #121212 80%, transparent); }
+html.dark .bg-white\/90 { background-color: color-mix(in srgb, #121212 90%, transparent); }
+html.dark .bg-white\/95 { background-color: color-mix(in srgb, #121212 95%, transparent); }
+html.dark .bg-yellow-50 { background-color: color-mix(in srgb, #eab308 12%, #121212); }
+html.dark .border-accent-200 { border-color: color-mix(in srgb, #f97316 36%, #121212); }
+html.dark .border-amber-100 { border-color: color-mix(in srgb, #f59e0b 28%, #121212); }
+html.dark .border-amber-200 { border-color: color-mix(in srgb, #f59e0b 36%, #121212); }
+html.dark .border-amber-300 { border-color: color-mix(in srgb, #f59e0b 48%, #121212); }
+html.dark .border-brand-200 { border-color: color-mix(in srgb, #3b82f6 36%, #121212); }
+html.dark .border-brand-300 { border-color: color-mix(in srgb, #3b82f6 48%, #121212); }
+html.dark .border-emerald-300 { border-color: color-mix(in srgb, #10b981 48%, #121212); }
+html.dark .border-orange-300 { border-color: color-mix(in srgb, #f97316 48%, #121212); }
+html.dark .border-pink-200 { border-color: color-mix(in srgb, #ec4899 36%, #121212); }
+html.dark .border-pink-200\/70 { border-color: color-mix(in srgb, color-mix(in srgb, #ec4899 36%, #121212) 70%, transparent); }
+html.dark .border-red-200 { border-color: color-mix(in srgb, #ef4444 36%, #121212); }
+html.dark .border-rose-200 { border-color: color-mix(in srgb, #f43f5e 36%, #121212); }
+html.dark .border-violet-100 { border-color: color-mix(in srgb, #8b5cf6 28%, #121212); }
+html.dark .border-violet-200 { border-color: color-mix(in srgb, #8b5cf6 36%, #121212); }
+html.dark .border-violet-300 { border-color: color-mix(in srgb, #8b5cf6 48%, #121212); }
+html.dark .disabled\:text-slate-400:disabled { color: #949494; }
+html.dark .focus-within\:bg-white:focus-within { background-color: #121212; }
+html.dark .focus-within\:ring-brand-100:focus-within { --tw-ring-color: color-mix(in srgb, #3b82f6 28%, #121212); }
+html.dark .focus\:bg-white:focus { background-color: #121212; }
+html.dark .focus\:border-brand-300:focus { border-color: color-mix(in srgb, #3b82f6 48%, #121212); }
+html.dark .focus\:ring-violet-300:focus { --tw-ring-color: color-mix(in srgb, #8b5cf6 48%, #121212); }
+html.dark .from-brand-50 { --tw-gradient-from: color-mix(in srgb, #3b82f6 12%, #121212); }
+html.dark .from-emerald-50 { --tw-gradient-from: color-mix(in srgb, #10b981 12%, #121212); }
+html.dark .from-pink-50 { --tw-gradient-from: color-mix(in srgb, #ec4899 12%, #121212); }
+html.dark .from-violet-50 { --tw-gradient-from: color-mix(in srgb, #8b5cf6 12%, #121212); }
+html.dark .from-violet-50\/80 { --tw-gradient-from: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #121212) 80%, transparent); }
+html.dark .group:hover .group-hover\:bg-sky-100\/70 { background-color: color-mix(in srgb, color-mix(in srgb, #0ea5e9 20%, #121212) 70%, transparent); }
+html.dark .group:hover .group-hover\:bg-sky-50 { background-color: color-mix(in srgb, #0ea5e9 12%, #121212); }
+html.dark .group:hover .group-hover\:ring-brand-300 { --tw-ring-color: color-mix(in srgb, #3b82f6 48%, #121212); }
 html.dark .group:hover .group-hover\:text-orange-600 { color: #fb923c; }
-html.dark .group:hover .group-hover\:text-slate-500 { color: #9eabbe; }
+html.dark .group:hover .group-hover\:text-slate-500 { color: #a8a8a8; }
 html.dark .group:hover .group-hover\:text-violet-700 { color: #c4b5fd; }
-html.dark .hover\:bg-amber-100:hover { background-color: color-mix(in srgb, #f59e0b 20%, #111a2b); }
-html.dark .hover\:bg-amber-200:hover { background-color: color-mix(in srgb, #f59e0b 30%, #111a2b); }
-html.dark .hover\:bg-amber-50:hover { background-color: color-mix(in srgb, #f59e0b 12%, #111a2b); }
-html.dark .hover\:bg-blue-100:hover { background-color: color-mix(in srgb, #3b82f6 20%, #111a2b); }
-html.dark .hover\:bg-brand-100:hover { background-color: color-mix(in srgb, #3b82f6 20%, #111a2b); }
-html.dark .hover\:bg-brand-50:hover { background-color: color-mix(in srgb, #3b82f6 12%, #111a2b); }
-html.dark .hover\:bg-brand-50\/30:hover { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #111a2b) 30%, transparent); }
-html.dark .hover\:bg-brand-50\/40:hover { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #111a2b) 40%, transparent); }
-html.dark .hover\:bg-brand-50\/50:hover { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #111a2b) 50%, transparent); }
-html.dark .hover\:bg-emerald-50:hover { background-color: color-mix(in srgb, #10b981 12%, #111a2b); }
-html.dark .hover\:bg-red-100\/70:hover { background-color: color-mix(in srgb, color-mix(in srgb, #ef4444 20%, #111a2b) 70%, transparent); }
-html.dark .hover\:bg-red-50:hover { background-color: color-mix(in srgb, #ef4444 12%, #111a2b); }
-html.dark .hover\:bg-rose-100:hover { background-color: color-mix(in srgb, #f43f5e 20%, #111a2b); }
-html.dark .hover\:bg-violet-100:hover { background-color: color-mix(in srgb, #8b5cf6 20%, #111a2b); }
-html.dark .hover\:bg-violet-50\/40:hover { background-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #111a2b) 40%, transparent); }
-html.dark .hover\:bg-violet-50\/50:hover { background-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #111a2b) 50%, transparent); }
-html.dark .hover\:bg-white:hover { background-color: #111a2b; }
-html.dark .hover\:bg-white\/30:hover { background-color: color-mix(in srgb, #111a2b 30%, transparent); }
-html.dark .hover\:border-brand-300:hover { border-color: color-mix(in srgb, #3b82f6 48%, #111a2b); }
-html.dark .hover\:border-orange-300:hover { border-color: color-mix(in srgb, #f97316 48%, #111a2b); }
-html.dark .hover\:border-pink-300:hover { border-color: color-mix(in srgb, #ec4899 48%, #111a2b); }
-html.dark .hover\:border-violet-200:hover { border-color: color-mix(in srgb, #8b5cf6 36%, #111a2b); }
-html.dark .hover\:border-violet-300:hover { border-color: color-mix(in srgb, #8b5cf6 48%, #111a2b); }
+html.dark .hover\:bg-amber-100:hover { background-color: color-mix(in srgb, #f59e0b 20%, #121212); }
+html.dark .hover\:bg-amber-200:hover { background-color: color-mix(in srgb, #f59e0b 30%, #121212); }
+html.dark .hover\:bg-amber-50:hover { background-color: color-mix(in srgb, #f59e0b 12%, #121212); }
+html.dark .hover\:bg-blue-100:hover { background-color: color-mix(in srgb, #3b82f6 20%, #121212); }
+html.dark .hover\:bg-brand-100:hover { background-color: color-mix(in srgb, #3b82f6 20%, #121212); }
+html.dark .hover\:bg-brand-50:hover { background-color: color-mix(in srgb, #3b82f6 12%, #121212); }
+html.dark .hover\:bg-brand-50\/30:hover { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #121212) 30%, transparent); }
+html.dark .hover\:bg-brand-50\/40:hover { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #121212) 40%, transparent); }
+html.dark .hover\:bg-brand-50\/50:hover { background-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 12%, #121212) 50%, transparent); }
+html.dark .hover\:bg-emerald-100:hover { background-color: color-mix(in srgb, #10b981 20%, #121212); }
+html.dark .hover\:bg-emerald-50:hover { background-color: color-mix(in srgb, #10b981 12%, #121212); }
+html.dark .hover\:bg-red-100\/70:hover { background-color: color-mix(in srgb, color-mix(in srgb, #ef4444 20%, #121212) 70%, transparent); }
+html.dark .hover\:bg-red-50:hover { background-color: color-mix(in srgb, #ef4444 12%, #121212); }
+html.dark .hover\:bg-rose-100:hover { background-color: color-mix(in srgb, #f43f5e 20%, #121212); }
+html.dark .hover\:bg-sky-50\/60:hover { background-color: color-mix(in srgb, color-mix(in srgb, #0ea5e9 12%, #121212) 60%, transparent); }
+html.dark .hover\:bg-violet-100:hover { background-color: color-mix(in srgb, #8b5cf6 20%, #121212); }
+html.dark .hover\:bg-violet-50\/40:hover { background-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #121212) 40%, transparent); }
+html.dark .hover\:bg-violet-50\/50:hover { background-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 12%, #121212) 50%, transparent); }
+html.dark .hover\:bg-white:hover { background-color: #121212; }
+html.dark .hover\:bg-white\/30:hover { background-color: color-mix(in srgb, #121212 30%, transparent); }
+html.dark .hover\:border-brand-300:hover { border-color: color-mix(in srgb, #3b82f6 48%, #121212); }
+html.dark .hover\:border-orange-300:hover { border-color: color-mix(in srgb, #f97316 48%, #121212); }
+html.dark .hover\:border-pink-300:hover { border-color: color-mix(in srgb, #ec4899 48%, #121212); }
+html.dark .hover\:border-violet-200:hover { border-color: color-mix(in srgb, #8b5cf6 36%, #121212); }
+html.dark .hover\:border-violet-300:hover { border-color: color-mix(in srgb, #8b5cf6 48%, #121212); }
 html.dark .hover\:text-amber-900:hover { color: #fde68a; }
 html.dark .hover\:text-brand-600:hover { color: #60a5fa; }
 html.dark .hover\:text-brand-700:hover { color: #93c5fd; }
 html.dark .hover\:text-pink-600:hover { color: #f472b6; }
 html.dark .hover\:text-red-600:hover { color: #f87171; }
 html.dark .hover\:text-red-700:hover { color: #fca5a5; }
-html.dark .hover\:text-slate-500:hover { color: #9eabbe; }
-html.dark .hover\:text-slate-600:hover { color: #b3bfcf; }
-html.dark .hover\:text-slate-700:hover { color: #c6d0dd; }
-html.dark .hover\:text-slate-800:hover { color: #d7dfe9; }
-html.dark .hover\:text-slate-900:hover { color: #e5eaf1; }
+html.dark .hover\:text-slate-500:hover { color: #a8a8a8; }
+html.dark .hover\:text-slate-600:hover { color: #bcbcbc; }
+html.dark .hover\:text-slate-700:hover { color: #cecece; }
+html.dark .hover\:text-slate-800:hover { color: #dddddd; }
+html.dark .hover\:text-slate-900:hover { color: #e9e9e9; }
 html.dark .hover\:text-violet-600:hover { color: #a78bfa; }
 html.dark .hover\:text-violet-700:hover { color: #c4b5fd; }
-html.dark .placeholder\:text-slate-300::placeholder { color: #76849b; }
-html.dark .placeholder\:text-slate-400::placeholder { color: #8a98ad; }
-html.dark .ring-amber-200 { --tw-ring-color: color-mix(in srgb, #f59e0b 36%, #111a2b); }
-html.dark .ring-amber-300 { --tw-ring-color: color-mix(in srgb, #f59e0b 48%, #111a2b); }
-html.dark .ring-brand-300 { --tw-ring-color: color-mix(in srgb, #3b82f6 48%, #111a2b); }
-html.dark .ring-emerald-200 { --tw-ring-color: color-mix(in srgb, #10b981 36%, #111a2b); }
-html.dark .ring-emerald-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #10b981 48%, #111a2b) 60%, transparent); }
-html.dark .ring-orange-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #f97316 48%, #111a2b) 60%, transparent); }
-html.dark .ring-rose-200 { --tw-ring-color: color-mix(in srgb, #f43f5e 36%, #111a2b); }
-html.dark .ring-sky-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #0ea5e9 48%, #111a2b) 60%, transparent); }
-html.dark .ring-violet-100 { --tw-ring-color: color-mix(in srgb, #8b5cf6 28%, #111a2b); }
-html.dark .ring-violet-200 { --tw-ring-color: color-mix(in srgb, #8b5cf6 36%, #111a2b); }
-html.dark .ring-violet-300 { --tw-ring-color: color-mix(in srgb, #8b5cf6 48%, #111a2b); }
-html.dark .ring-violet-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 48%, #111a2b) 60%, transparent); }
+html.dark .placeholder\:text-slate-300::placeholder { color: #808080; }
+html.dark .placeholder\:text-slate-400::placeholder { color: #949494; }
+html.dark .ring-amber-200 { --tw-ring-color: color-mix(in srgb, #f59e0b 36%, #121212); }
+html.dark .ring-amber-300 { --tw-ring-color: color-mix(in srgb, #f59e0b 48%, #121212); }
+html.dark .ring-brand-200 { --tw-ring-color: color-mix(in srgb, #3b82f6 36%, #121212); }
+html.dark .ring-brand-300 { --tw-ring-color: color-mix(in srgb, #3b82f6 48%, #121212); }
+html.dark .ring-emerald-200 { --tw-ring-color: color-mix(in srgb, #10b981 36%, #121212); }
+html.dark .ring-emerald-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #10b981 48%, #121212) 60%, transparent); }
+html.dark .ring-orange-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #f97316 48%, #121212) 60%, transparent); }
+html.dark .ring-red-200 { --tw-ring-color: color-mix(in srgb, #ef4444 36%, #121212); }
+html.dark .ring-rose-200 { --tw-ring-color: color-mix(in srgb, #f43f5e 36%, #121212); }
+html.dark .ring-sky-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #0ea5e9 48%, #121212) 60%, transparent); }
+html.dark .ring-violet-100 { --tw-ring-color: color-mix(in srgb, #8b5cf6 28%, #121212); }
+html.dark .ring-violet-200 { --tw-ring-color: color-mix(in srgb, #8b5cf6 36%, #121212); }
+html.dark .ring-violet-300 { --tw-ring-color: color-mix(in srgb, #8b5cf6 48%, #121212); }
+html.dark .ring-violet-300\/60 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #8b5cf6 48%, #121212) 60%, transparent); }
 html.dark .text-accent-600 { color: #fb923c; }
 html.dark .text-accent-600\/70 { color: color-mix(in srgb, #fb923c 70%, transparent); }
 html.dark .text-accent-700 { color: #fdba74; }
@@ -165,6 +202,7 @@ html.dark .text-amber-800 { color: #fcd34d; }
 html.dark .text-amber-900 { color: #fde68a; }
 html.dark .text-blue-600 { color: #60a5fa; }
 html.dark .text-blue-700 { color: #93c5fd; }
+html.dark .text-blue-900 { color: #bfdbfe; }
 html.dark .text-brand-600 { color: #60a5fa; }
 html.dark .text-brand-600\/70 { color: color-mix(in srgb, #60a5fa 70%, transparent); }
 html.dark .text-brand-700 { color: #93c5fd; }
@@ -176,6 +214,7 @@ html.dark .text-emerald-600\/70 { color: color-mix(in srgb, #34d399 70%, transpa
 html.dark .text-emerald-700 { color: #6ee7b7; }
 html.dark .text-emerald-700\/70 { color: color-mix(in srgb, #6ee7b7 70%, transparent); }
 html.dark .text-emerald-800 { color: #6ee7b7; }
+html.dark .text-indigo-600 { color: #818cf8; }
 html.dark .text-indigo-700 { color: #a5b4fc; }
 html.dark .text-orange-600 { color: #fb923c; }
 html.dark .text-orange-700 { color: #fdba74; }
@@ -187,20 +226,51 @@ html.dark .text-pink-700 { color: #f9a8d4; }
 html.dark .text-purple-700 { color: #d8b4fe; }
 html.dark .text-red-600 { color: #f87171; }
 html.dark .text-red-700 { color: #fca5a5; }
+html.dark .text-red-900 { color: #fecaca; }
 html.dark .text-rose-600 { color: #fb7185; }
 html.dark .text-rose-700 { color: #fda4af; }
 html.dark .text-rose-800 { color: #fda4af; }
-html.dark .text-rose-900 { color: #fecdd3; }
+html.dark .text-sky-600 { color: #38bdf8; }
 html.dark .text-sky-700 { color: #7dd3fc; }
-html.dark .text-slate-300 { color: #76849b; }
-html.dark .text-slate-400 { color: #8a98ad; }
-html.dark .text-slate-500 { color: #9eabbe; }
-html.dark .text-slate-600 { color: #b3bfcf; }
-html.dark .text-slate-700 { color: #c6d0dd; }
-html.dark .text-slate-800 { color: #d7dfe9; }
-html.dark .text-slate-900 { color: #e5eaf1; }
+html.dark .text-slate-300 { color: #808080; }
+html.dark .text-slate-400 { color: #949494; }
+html.dark .text-slate-500 { color: #a8a8a8; }
+html.dark .text-slate-600 { color: #bcbcbc; }
+html.dark .text-slate-700 { color: #cecece; }
+html.dark .text-slate-800 { color: #dddddd; }
+html.dark .text-slate-900 { color: #e9e9e9; }
 html.dark .text-teal-700 { color: #5eead4; }
 html.dark .text-violet-600 { color: #a78bfa; }
 html.dark .text-violet-700 { color: #c4b5fd; }
 html.dark .text-violet-800 { color: #c4b5fd; }
+html.dark .to-accent-50 { --tw-gradient-to: color-mix(in srgb, #f97316 12%, #121212); }
+html.dark .to-emerald-100\/60 { --tw-gradient-to: color-mix(in srgb, color-mix(in srgb, #10b981 20%, #121212) 60%, transparent); }
+html.dark .to-pink-50 { --tw-gradient-to: color-mix(in srgb, #ec4899 12%, #121212); }
+html.dark .to-sky-50 { --tw-gradient-to: color-mix(in srgb, #0ea5e9 12%, #121212); }
+html.dark .to-white { --tw-gradient-to: #121212; }
+html.dark .via-orange-50 { --tw-gradient-via: color-mix(in srgb, #f97316 12%, #121212); }
+html.dark .via-orange-50\/50 { --tw-gradient-via: color-mix(in srgb, color-mix(in srgb, #f97316 12%, #121212) 50%, transparent); }
 
+@layer base {
+  html.dark .bg-amber-100\! { background-color: color-mix(in srgb, #f59e0b 20%, #121212) !important; }
+  html.dark .bg-amber-50\! { background-color: color-mix(in srgb, #f59e0b 12%, #121212) !important; }
+  html.dark .bg-blue-50\! { background-color: color-mix(in srgb, #3b82f6 12%, #121212) !important; }
+  html.dark .bg-emerald-50\! { background-color: color-mix(in srgb, #10b981 12%, #121212) !important; }
+  html.dark .bg-orange-50\! { background-color: color-mix(in srgb, #f97316 12%, #121212) !important; }
+  html.dark .bg-red-100\! { background-color: color-mix(in srgb, #ef4444 20%, #121212) !important; }
+  html.dark .bg-sky-50\! { background-color: color-mix(in srgb, #0ea5e9 12%, #121212) !important; }
+  html.dark .bg-violet-50\! { background-color: color-mix(in srgb, #8b5cf6 12%, #121212) !important; }
+  html.dark .border-amber-100\! { border-color: color-mix(in srgb, #f59e0b 28%, #121212) !important; }
+  html.dark .border-amber-300\! { border-color: color-mix(in srgb, #f59e0b 48%, #121212) !important; }
+  html.dark .border-blue-100\! { border-color: color-mix(in srgb, #3b82f6 28%, #121212) !important; }
+  html.dark .border-emerald-100\! { border-color: color-mix(in srgb, #10b981 28%, #121212) !important; }
+  html.dark .border-orange-100\! { border-color: color-mix(in srgb, #f97316 28%, #121212) !important; }
+  html.dark .border-red-300\! { border-color: color-mix(in srgb, #ef4444 48%, #121212) !important; }
+  html.dark .border-sky-100\! { border-color: color-mix(in srgb, #0ea5e9 28%, #121212) !important; }
+  html.dark .border-violet-100\! { border-color: color-mix(in srgb, #8b5cf6 28%, #121212) !important; }
+  html.dark .hover\:bg-amber-200\!:hover { background-color: color-mix(in srgb, #f59e0b 30%, #121212) !important; }
+  html.dark .hover\:bg-red-200\!:hover { background-color: color-mix(in srgb, #ef4444 30%, #121212) !important; }
+  html.dark .text-amber-900\! { color: #fde68a !important; }
+  html.dark .text-red-600\! { color: #f87171 !important; }
+  html.dark .text-red-700\! { color: #fca5a5 !important; }
+}

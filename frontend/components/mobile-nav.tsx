@@ -35,7 +35,7 @@ function MobileDrawer({ navItems, onClose }: { navItems: NavItem[]; onClose: () 
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
         onClick={onClose}
       />
-      <aside className="mobile-drawer-in absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-gradient-to-b from-brand-900 to-brand-950 pb-[env(safe-area-inset-bottom)] shadow-2xl">
+      <aside className="mobile-drawer-in app-sidebar absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-gradient-to-b from-brand-900 to-brand-950 pb-[env(safe-area-inset-bottom)] shadow-2xl">
         <div className="flex items-center justify-between px-4 py-4">
           <Logo variant="light" size="sm" showWordmark slogan="Make Saram Great Again" href="/" />
           <button

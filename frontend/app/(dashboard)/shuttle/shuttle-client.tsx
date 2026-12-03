@@ -913,8 +913,7 @@ function ShuttleRowFormCells({
       <td className="border-r border-slate-100 px-2 py-1 align-middle">
         <div className="flex items-center gap-0.5">
           <input
-            className={cn(PLAIN_FIELD_CLASS_LEFT, "min-w-0 font-bold")}
-            style={{ color: "#1e3a8a" }}
+            className={cn(PLAIN_FIELD_CLASS_LEFT.replace("text-slate-800", "text-blue-900"), "min-w-0 font-bold")}
             placeholder="SĐT"
             value={value.phone_number}
             onChange={(event) => set("phone_number", event.target.value)}
@@ -1014,8 +1013,7 @@ function ShuttleRowFormCells({
         <textarea
           // Thấp hơn (30px, trước 42px khi Họ tên/SĐT còn chồng 2 dòng) — dòng bảng gọn hơn (yêu cầu người dùng 2026-11-09).
           rows={1}
-          className={cn(PLAIN_FIELD_CLASS, "h-full min-h-[30px]")}
-          style={{ color: "#7f1d1d" }}
+          className={cn(PLAIN_FIELD_CLASS.replace("text-slate-800", "text-red-900"), "h-full min-h-[30px]")}
           placeholder="Ghi chú"
           value={value.note}
           onChange={(event) => set("note", event.target.value)}

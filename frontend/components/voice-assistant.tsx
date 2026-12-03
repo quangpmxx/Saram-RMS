@@ -133,7 +133,7 @@ type ChatMessage = { id: number; role: "user" | "bot"; text: string };
 function BrandMark({ size, className }: { size: number; className?: string }) {
   return (
     <span
-      className={cn("relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white", className)}
+      className={cn("relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#ffffff]", className)}
       style={{ width: size, height: size }}
     >
       <Image src="/dai-viet-mark.png" alt="Đại Việt" width={size} height={size} className="object-contain p-[12%]" />
@@ -1237,9 +1237,9 @@ export function VoiceAssistant({ userName, enabled = true, page = false }: { use
         )}
       >
         {!open && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-brand-400 opacity-20 [animation-duration:2.5s]" />}
-        <span className="relative flex h-full w-full items-center justify-center rounded-full bg-white">
+        <span className="relative flex h-full w-full items-center justify-center rounded-full bg-[#ffffff]">
           {open ? (
-            <X className="h-5 w-5 text-slate-600" />
+            <X className="h-5 w-5 text-[#475569]" />
           ) : (
             <Image src="/dai-viet-mark.png" alt="Đại Việt" width={32} height={32} draggable={false} className="h-7 w-7 object-contain" />
           )}

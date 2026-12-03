@@ -170,7 +170,7 @@ export default async function DashboardLayout({
                     width={800}
                     height={835}
                     priority
-                    className="w-[380px] opacity-[0.07] select-none sm:w-[460px]"
+                    className="app-watermark w-[380px] opacity-[0.07] select-none sm:w-[460px]"
                   />
                 </div>
                 <div className="relative z-10">
