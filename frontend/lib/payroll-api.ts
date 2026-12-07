@@ -202,6 +202,7 @@ export const payrollApi = {
     send(`/payroll/periods/${id}/status`, "POST", { action }),
   deletePeriod: (id: string) => send(`/payroll/periods/${id}`, "DELETE"),
   recallSlip: (id: string) => send(`/payroll/slips/${id}/recall`, "POST", {}),
+  recomputeSlip: (id: string) => send(`/payroll/slips/${id}/recompute`, "POST", {}),
   resendSlip: (id: string) => send(`/payroll/slips/${id}/resend`, "POST", {}),
   updateSlip: (id: string, body: Pick<SlipBase, "manual_values" | "note">) =>
     send(`/payroll/slips/${id}`, "PUT", body),

@@ -738,10 +738,25 @@ export class PayrollService {
    * Tính (lại) toàn bộ phiếu lương của 1 bảng lương đang NHÁP: lấy công từ bảng chấm
    * công thủ công, doanh số từ Nhập doanh số, áp mẫu theo vị trí / mẫu + công thức riêng
    * của từng người. Giữ nguyên số kế toán nhập tay (thu nhập khác, khấu trừ khác, tạm ứng).
+   * `onlyAccountId` (2026-12-07): chỉ tính lại phiếu của 1 người đã THU HỒI trong bảng lương
+   * đã gửi (làm lại rồi gửi lại riêng người đó, như Bảng công).
    */
-  async compute(payrollId: string) {
+  async compute(payrollId: string, onlyAccountId?: string) {
     const payroll = await this.getPayrollOrThrow(payrollId);
-    if (payroll.status !== 'draft') {
+    if (onlyAccountId) {
+      const slip = await this.prisma.payrollSlip.findFirst({
+        where: { payrollId, accountId: onlyAccountId },
+        select: { confirmStatus: true },
+      });
+      if (
+        payroll.status !== 'draft' &&
+        !(payroll.status === 'sent' && slip?.confirmStatus === RECALLED)
+      ) {
+        throw new ConflictException(
+          'Chỉ làm lại được phiếu đã thu hồi (hoặc bảng lương đang nháp)',
+        );
+      }
+    } else if (payroll.status !== 'draft') {
       throw new ConflictException(
         'Bảng lương đã chốt — mở chốt trước khi tính lại',
       );
@@ -907,6 +922,7 @@ export class PayrollService {
 
     const writes: Prisma.PrismaPromise<unknown>[] = [];
     for (const acc of accounts) {
+      if (onlyAccountId && acc.id !== onlyAccountId) continue;
       const setting = acc.payrollSetting;
       const old = oldByAccount.get(acc.id);
       // Có tên trong bảng lương: người được chấm công, hoặc người đã đặt lương cơ bản.
@@ -1143,8 +1159,13 @@ export class PayrollService {
       include: { payroll: true },
     });
     if (!slip) throw new NotFoundException('Không tìm thấy phiếu lương');
-    if (slip.payroll.status !== 'draft') {
-      throw new ConflictException('Bảng lương đã chốt — mở chốt trước khi sửa');
+    // Phiếu đã thu hồi trong bảng lương đã gửi: sửa + tính lại riêng người đó (2026-12-07).
+    const recalled =
+      slip.payroll.status === 'sent' && slip.confirmStatus === RECALLED;
+    if (slip.payroll.status !== 'draft' && !recalled) {
+      throw new ConflictException(
+        'Bảng lương đã chốt — mở chốt (hoặc thu hồi phiếu của người này) trước khi sửa',
+      );
     }
     await this.prisma.payrollSlip.update({
       where: { id: slipId },
@@ -1153,7 +1174,17 @@ export class PayrollService {
         note: dto.note?.trim() || null,
       },
     });
-    return this.compute(slip.payrollId);
+    return this.compute(slip.payrollId, recalled ? slip.accountId : undefined);
+  }
+
+  /** Tính lại riêng 1 phiếu đã thu hồi (lấy công / doanh số / mức lương mới nhất). */
+  async recomputeSlip(slipId: string) {
+    const slip = await this.prisma.payrollSlip.findUnique({
+      where: { id: slipId },
+      select: { payrollId: true, accountId: true },
+    });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu lương');
+    return this.compute(slip.payrollId, slip.accountId);
   }
 
   async deletePayroll(id: string) {

@@ -13,6 +13,7 @@ describe('PayrollService.compute', () => {
       oldSlips?: object[];
       salesImport?: object;
       extraAccounts?: object[];
+      status?: string;
     } = {},
   ) {
     const created: any[] = [];
@@ -82,7 +83,7 @@ describe('PayrollService.compute', () => {
           id: 'p1',
           year: 2026,
           month: 11,
-          status: 'draft',
+          status: opts.status ?? 'draft',
         }),
       },
       payrollComponent: {
@@ -152,6 +153,13 @@ describe('PayrollService.compute', () => {
       },
       payrollSlip: {
         findMany: jest.fn().mockResolvedValue(opts.oldSlips ?? []),
+        findFirst: jest.fn(({ where }: any) =>
+          Promise.resolve(
+            ((opts.oldSlips ?? []) as any[]).find(
+              (s) => s.accountId === where.accountId,
+            ) ?? null,
+          ),
+        ),
         create: jest.fn((a) => created.push(a.data)),
         update: jest.fn((a) => updated.push(a.data)),
       },
@@ -234,6 +242,31 @@ describe('PayrollService.compute', () => {
     );
     // Số đổi sau khi nhân viên đã đồng ý → phải xác nhận lại.
     expect(slip.confirmStatus).toBe('pending');
+  });
+
+  it('bảng lương đã gửi: chỉ làm lại được phiếu đã thu hồi, tính riêng người đó', async () => {
+    const old = {
+      id: 's1',
+      accountId: 'a1',
+      manualValues: {},
+      confirmStatus: 'recalled',
+      netPay: 1,
+    };
+    const { service, updated } = build({ status: 'sent', oldSlips: [old] });
+    await service.compute('p1', 'a1');
+    expect(updated).toHaveLength(1);
+    expect(updated[0].confirmStatus).toBeUndefined(); // vẫn "đã thu hồi" tới khi gửi lại
+
+    const notRecalled = build({
+      status: 'sent',
+      oldSlips: [{ ...old, confirmStatus: 'confirmed' }],
+    });
+    await expect(notRecalled.service.compute('p1', 'a1')).rejects.toThrow(
+      'thu hồi',
+    );
+    await expect(
+      build({ status: 'sent' }).service.compute('p1'),
+    ).rejects.toThrow('mở chốt');
   });
 });
 

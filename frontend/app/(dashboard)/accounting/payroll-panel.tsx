@@ -296,16 +296,22 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
                 <td className={`${tdClass} text-right`}>
                   {canEdit && data.status === "sent" && (
                     s.confirm_status === "recalled" ? (
-                      <Button size="xs" variant="outline" disabled={busy} onClick={() => run(() => payrollApi.resendSlip(s.id), `Đã gửi lại phiếu lương cho ${s.full_name}`)}>
-                        Gửi lại
-                      </Button>
+                      <>
+                        {/* Phiếu đã thu hồi: làm lại riêng người này rồi gửi lại (như Bảng công). */}
+                        <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => payrollApi.recomputeSlip(s.id), `Đã tính lại phiếu lương của ${s.full_name}`)}>
+                          Tính lại
+                        </Button>
+                        <Button size="xs" variant="outline" disabled={busy} onClick={() => run(() => payrollApi.resendSlip(s.id), `Đã gửi lại phiếu lương cho ${s.full_name}`)}>
+                          Gửi lại
+                        </Button>
+                      </>
                     ) : (
-                      <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => payrollApi.recallSlip(s.id), `Đã thu hồi phiếu lương của ${s.full_name}`, `Thu hồi phiếu lương của ${s.full_name}? Người này sẽ không thấy phiếu cho tới khi gửi lại.`)}>
+                      <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => payrollApi.recallSlip(s.id), `Đã thu hồi phiếu lương của ${s.full_name}`, `Thu hồi phiếu lương của ${s.full_name}? Người này sẽ không thấy phiếu cho tới khi gửi lại; trong lúc đó có thể Nhập tay / Tính lại phiếu này.`)}>
                         Thu hồi
                       </Button>
                     )
                   )}
-                  {canEdit && isDraft && (
+                  {canEdit && (isDraft || (data.status === "sent" && s.confirm_status === "recalled")) && (
                     <Button
                       size="xs"
                       variant="ghost"

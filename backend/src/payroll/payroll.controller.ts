@@ -215,6 +215,11 @@ export class PayrollController {
   recallSlip(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.recallSlip(id);
   }
+  /** Tính lại riêng phiếu đã thu hồi — 2026-12-07. */
+  @Post('slips/:id/recompute')
+  recomputeSlip(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.recomputeSlip(id);
+  }
   /** Gửi lại phiếu lương 1 người đã thu hồi + báo chuông — 2026-12-01. */
   @Post('slips/:id/resend')
   resendSlip(
