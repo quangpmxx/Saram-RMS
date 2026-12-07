@@ -17,6 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { OFFICES, type Office } from '../../common/constants/office';
 
 export class UpsertComponentDto {
   @Matches(/^[A-Z][A-Z0-9_]*$/, {
@@ -152,6 +153,11 @@ export class CreatePayrollDto {
   @Min(1)
   @Max(12)
   month: number;
+
+  /** Văn phòng của bảng lương (2026-12-07); bỏ trống = Hà Nội. */
+  @IsOptional()
+  @IsIn(OFFICES)
+  office?: Office;
 }
 
 export class PayrollStatusDto {
@@ -201,4 +207,51 @@ export class PreviewQueryDto {
   @IsOptional()
   @IsUUID()
   account_id?: string;
+}
+
+/** 1 tên sale trong file doanh số + nhân viên kế toán đã chọn (null = bỏ qua). */
+export class SalesImportGroupDto {
+  @IsString()
+  @MaxLength(150)
+  name: string;
+
+  @IsOptional()
+  @IsUUID()
+  account_id?: string | null;
+
+  @IsInt()
+  @Min(0)
+  ct: number;
+
+  @IsInt()
+  @Min(0)
+  tv: number;
+
+  @IsInt()
+  @Min(0)
+  rows: number;
+}
+
+/** PUT /payroll/periods/:id/sales-import — lưu doanh số Sale từ file + tính lại bảng lương. */
+export class SaveSalesImportDto {
+  @IsString()
+  @MaxLength(255)
+  file_name: string;
+
+  /** Hoa hồng 1 lao động chính thức / thời vụ (đồng). */
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  rate_ct: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  rate_tv: number;
+
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => SalesImportGroupDto)
+  groups: SalesImportGroupDto[];
 }

@@ -48,6 +48,14 @@ export const DEFAULT_COMPONENTS: PresetComponent[] = [
     formula:
       'IF(MUC_HOA_HONG > 0, SO_LAO_DONG * MUC_HOA_HONG, HOA_HONG_DAU + HOA_HONG_GIO)',
   },
+  // Leader / Quản lý (2026-12-07): hoa hồng trên số LĐ của cả nhóm / toàn bộ sale. Mặc định 0;
+  // đặt riêng từng người, vd Leader "SO_LD_TEAM * 30000", Quản lý "SO_LD_TOAN_BO * 10000".
+  {
+    code: 'HOA_HONG_QUAN_LY',
+    name: 'Hoa hồng Leader / Quản lý',
+    nature: 'income',
+    formula: '0',
+  },
   {
     code: 'PC_DIEN_THOAI',
     name: 'Phụ cấp điện thoại',

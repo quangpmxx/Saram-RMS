@@ -7,7 +7,14 @@ import { PayrollService } from './payroll.service';
 const day = (d: number) => new Date(Date.UTC(2026, 10, d));
 
 describe('PayrollService.compute', () => {
-  function build(opts: { setting?: object; oldSlips?: object[] } = {}) {
+  function build(
+    opts: {
+      setting?: object;
+      oldSlips?: object[];
+      salesImport?: object;
+      extraAccounts?: object[];
+    } = {},
+  ) {
     const created: any[] = [];
     const updated: any[] = [];
     const components = [
@@ -227,5 +234,102 @@ describe('PayrollService.compute', () => {
     );
     // Số đổi sau khi nhân viên đã đồng ý → phải xác nhận lại.
     expect(slip.confirmStatus).toBe('pending');
+  });
+});
+
+describe('PayrollService.compute — file doanh số Sale + Leader / Quản lý', () => {
+  it('DS Sale lấy từ file (thay dòng Sale ở Nhập doanh số); SO_LD_TEAM theo nhóm, SO_LD_TOAN_BO cả văn phòng', async () => {
+    const created: any[] = [];
+    const member = (id: string, role: string, teamId: string | null) => ({
+      id,
+      role,
+      attendanceTracked: true,
+      teamId,
+      payrollSetting: null,
+    });
+    const prisma: any = {
+      payroll: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          year: 2026,
+          month: 11,
+          office: 'hanoi',
+          status: 'draft',
+          salesImport: {
+            rate_ct: 100000,
+            rate_tv: 70000,
+            groups: [
+              { name: 'LS A', account_id: 'a1', ct: 3, tv: 1, rows: 6 },
+              { name: 'LS B', account_id: 'a2', ct: 2, tv: 0, rows: 2 },
+              { name: 'LS C', account_id: 'a5', ct: 1, tv: 0, rows: 1 }, // nhóm khác
+              { name: 'LS ?', account_id: null, ct: 9, tv: 0, rows: 9 }, // chưa chọn
+              { name: 'LS Ngoài', account_id: 'zz', ct: 4, tv: 0, rows: 4 }, // ngoài VP
+            ],
+          },
+        }),
+      },
+      payrollComponent: {
+        count: jest.fn().mockResolvedValue(1),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            code: 'DOANH_SO',
+            name: 'Doanh số',
+            nature: 'income',
+            formula: 'HOA_HONG_DAU',
+            showOnPayslip: true,
+          },
+        ]),
+      },
+      payrollTemplate: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 't1',
+            name: 'Mẫu',
+            roles: [],
+            isDefault: true,
+            items: [{ code: 'DOANH_SO' }],
+          },
+        ]),
+      },
+      account: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            member('a1', 'sale', 'team1'),
+            member('a2', 'sale', 'team1'),
+            member('a3', 'leader', 'team1'),
+            member('a4', 'manager', null),
+            member('a5', 'sale', 'team2'),
+          ]),
+      },
+      attendanceRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      salesEntryRecord: {
+        findMany: jest.fn().mockResolvedValue([
+          // Dòng Sale ở trang Nhập doanh số bị bỏ qua khi đã có file.
+          { kind: 'sale', saleUserId: 'a1', companyId: null, totalHours: null },
+        ]),
+      },
+      payrollCommissionRate: { findMany: jest.fn().mockResolvedValue([]) },
+      payrollSlip: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn((a) => created.push(a.data)),
+        update: jest.fn(),
+      },
+      $transaction: jest.fn().mockResolvedValue([]),
+    };
+    await new PayrollService(prisma, {} as never).compute('p1');
+    const inputs = (id: string) =>
+      created.find((s) => s.accountId === id).inputs;
+    expect(inputs('a1')).toMatchObject({
+      SO_LAO_DONG: 4,
+      SO_LD_CT: 3,
+      SO_LD_TV: 1,
+      HOA_HONG_DAU: 370000, // 3 × 100.000 + 1 × 70.000
+      SO_LD_TEAM: 6, // a1 4 + a2 2
+      SO_LD_TOAN_BO: 7, // + a5 1; bỏ tên chưa chọn và người ngoài VP
+    });
+    expect(inputs('a3')).toMatchObject({ SO_LD_TEAM: 6, HOA_HONG_DAU: 0 });
+    expect(inputs('a4')).toMatchObject({ SO_LD_TEAM: 0, SO_LD_TOAN_BO: 7 });
+    expect(inputs('a5')).toMatchObject({ SO_LD_TEAM: 1 });
   });
 });

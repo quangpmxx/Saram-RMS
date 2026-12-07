@@ -2074,6 +2074,13 @@ model Payroll {
   id          String    @id @default(uuid()) @db.Uuid
   year        Int
   month       Int       @db.SmallInt
+  /// Văn phòng (2026-12-07): mỗi văn phòng 1 bảng lương/tháng, chỉ gồm nhân viên VP đó.
+  /// Bảng lương cũ (trước đó tính chung toàn công ty) mặc định = hanoi.
+  office      String    @default("hanoi") @db.VarChar(20)
+  /// Doanh số Sale tải từ Excel (2026-12-07): { file_name, imported_at, rate_ct, rate_tv,
+  /// groups: [{ name, account_id, ct, tv, rows }] }. Có thì thay doanh số Sale lấy từ
+  /// trang Nhập doanh số. Chỉ lưu số đếm theo tên sale, không lưu thông tin lao động.
+  salesImport Json?     @map("sales_import")
   status      String    @default("draft") @db.VarChar(20)
   lockedAt    DateTime? @map("locked_at")
   sentAt      DateTime? @map("sent_at")
@@ -2084,7 +2091,7 @@ model Payroll {
 
   slips PayrollSlip[]
 
-  @@unique([year, month])
+  @@unique([year, month, office])
   @@map("payrolls")
 }
 

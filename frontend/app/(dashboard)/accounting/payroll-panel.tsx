@@ -6,15 +6,17 @@ import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
 import { SlipDetail } from "@/components/payroll/slip-detail";
+import { SalesImportModal } from "./sales-import-modal";
 import { ApiError, clientApiBlob } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { useToast } from "@/lib/toast-context";
-import { ACCOUNT_ROLE_LABEL } from "@/lib/types";
+import { ACCOUNT_ROLE_LABEL, OFFICES, OFFICE_LABEL, type Office } from "@/lib/types";
 import {
   PAYROLL_STATUS_LABEL,
   formatMoney,
   parseMoney,
   payrollApi,
+  salesImportApi,
   type PayrollDetail,
   type PayrollSlip,
   type PayrollStatus,
@@ -41,6 +43,7 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
   const [openId, setOpenId] = useState<string | null>(null);
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);
+  const [office, setOffice] = useState<Office>("hanoi");
   const [busy, setBusy] = useState(false);
 
   const loadList = () => payrollApi.periods().then(setList).catch((e) => toast.error(errText(e, "Không tải được danh sách bảng lương")));
@@ -50,7 +53,7 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
   async function create() {
     setBusy(true);
     try {
-      const { id } = await payrollApi.createPeriod(year, month);
+      const { id } = await payrollApi.createPeriod(year, month, office);
       await loadList();
       setOpenId(id);
     } catch (e) {
@@ -87,6 +90,11 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
               {[initialYear - 1, initialYear, initialYear + 1].map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
           </Field>
+          <Field label="Văn phòng" uiSize="sm" className="w-36">
+            <Select uiSize="sm" value={office} onChange={(e) => setOffice(e.target.value as Office)}>
+              {OFFICES.map((o) => <option key={o} value={o}>{OFFICE_LABEL[o]}</option>)}
+            </Select>
+          </Field>
           <Button size="sm" onClick={create} disabled={busy}>+ Lập bảng lương</Button>
         </div>
       )}
@@ -105,7 +113,7 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
           <tbody>
             {list.map((p) => (
               <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setOpenId(p.id)}>
-                <td className={`${tdClass} font-medium text-slate-900`}>Tháng {p.month}/{p.year}</td>
+                <td className={`${tdClass} font-medium text-slate-900`}>Tháng {p.month}/{p.year} · {OFFICE_LABEL[p.office]}</td>
                 <td className={tdClass}><Badge variant={STATUS_VARIANT[p.status]}>{PAYROLL_STATUS_LABEL[p.status]}</Badge></td>
                 <td className={`${tdClass} text-right tabular-nums`}>{p.slip_count}</td>
                 <td className={`${tdClass} text-right font-medium tabular-nums`}>{formatMoney(p.total_net_pay)}</td>
@@ -135,6 +143,7 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
   const [keyword, setKeyword] = useState("");
   const [viewing, setViewing] = useState<PayrollSlip | null>(null);
   const [explain, setExplain] = useState<{ slip: PayrollSlip; line: SlipLine } | null>(null);
+  const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<{ slip: PayrollSlip; values: Record<string, string>; note: string } | null>(null);
 
   const [variableLabels, setVariableLabels] = useState<Record<string, string>>({});
@@ -167,7 +176,7 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `bang-luong-${data.year}-${String(data.month).padStart(2, "0")}.xlsx`;
+      a.download = `bang-luong-${data.office}-${data.year}-${String(data.month).padStart(2, "0")}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -178,7 +187,7 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
   if (!data) return <p className="py-8 text-center text-sm text-slate-400">Đang tải…</p>;
 
   const isDraft = data.status === "draft";
-  const period = `tháng ${data.month}/${data.year}`;
+  const period = `tháng ${data.month}/${data.year} · ${OFFICE_LABEL[data.office]}`;
   const kw = keyword.trim().toLowerCase();
   const slips = kw ? data.slips.filter((s) => s.full_name.toLowerCase().includes(kw)) : data.slips;
   const columns: { code: string; name: string }[] = [];
@@ -200,12 +209,25 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
         </div>
       </div>
 
+      {data.sales_import && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
+          <span>
+            Doanh số Sale lấy từ file <b>{data.sales_import.file_name}</b> (tải lúc {new Date(data.sales_import.imported_at).toLocaleString("vi-VN")}) · CT {formatMoney(data.sales_import.rate_ct)} / TV {formatMoney(data.sales_import.rate_tv)} mỗi lao động · tổng{" "}
+            {formatMoney(data.sales_import.groups.reduce((t, g) => t + (g.account_id ? g.ct * data.sales_import!.rate_ct + g.tv * data.sales_import!.rate_tv : 0), 0))}
+          </span>
+          {canEdit && isDraft && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => salesImportApi.clear(id), "Đã bỏ file — doanh số Sale lấy lại từ trang Nhập doanh số", "Bỏ file doanh số Sale? Doanh số Sale sẽ lấy lại từ trang Nhập doanh số.")}>Bỏ file</Button>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <Input uiSize="sm" className="w-48" placeholder="Tìm theo tên" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
         <div className="grow" />
         <Button size="sm" variant="outline" onClick={download}>Tải Excel</Button>
         {canEdit && isDraft && (
           <>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setImporting(true)}>Tải doanh số Sale</Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => payrollApi.recompute(id), "Đã tính lại theo chấm công và doanh số mới nhất")}>Tính lại</Button>
             <Button size="sm" variant="danger" disabled={busy} onClick={() => run(async () => { await payrollApi.deletePeriod(id); onBack(); }, "Đã xoá bảng lương", `Xoá bảng lương ${period}?`)}>Xoá</Button>
             <Button size="sm" disabled={busy} onClick={() => run(() => payrollApi.changeStatus(id, "lock"), "Đã chốt bảng lương", `Chốt bảng lương ${period}? Sau khi chốt không sửa số được nữa (có thể mở chốt).`)}>Chốt bảng lương</Button>
@@ -306,6 +328,18 @@ function PayrollDetailView({ id, canEdit, onBack }: { id: string; canEdit: boole
         </table>
       </div>
       <p className="text-xs text-slate-400">Bấm vào ô tiền để xem giải thích công thức. Bấm tên để xem phiếu lương chi tiết.</p>
+
+      {importing && (
+        <SalesImportModal
+          payrollId={id}
+          current={data.sales_import}
+          onClose={() => setImporting(false)}
+          onSaved={() => {
+            setImporting(false);
+            void load();
+          }}
+        />
+      )}
 
       {explain && (
         <Modal title={`${explain.line.name} — ${explain.slip.full_name}`} maxWidth="max-w-md" footer={<Button variant="outline" onClick={() => setExplain(null)}>Đóng</Button>}>

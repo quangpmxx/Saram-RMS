@@ -9,7 +9,10 @@ import {
   Put,
   Query,
   Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
@@ -22,6 +25,7 @@ import {
   PreviewTemplateDto,
   RespondSlipDto,
   SaveCommissionRatesDto,
+  SaveSalesImportDto,
   UpdateAccountSettingDto,
   UpdateSlipDto,
   UpsertComponentDto,
@@ -159,6 +163,28 @@ export class PayrollController {
   @Get('periods/:id')
   getPayroll(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.getPayroll(id);
+  }
+  /** Doanh số Sale từ file Excel (2026-12-07): đọc thử → kế toán chọn sale → lưu. */
+  @Post('periods/:id/sales-import/preview')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  previewSalesImport(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.service.previewSalesImport(id, file);
+  }
+  @Put('periods/:id/sales-import')
+  saveSalesImport(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveSalesImportDto,
+  ) {
+    return this.service.saveSalesImport(id, dto);
+  }
+  @Delete('periods/:id/sales-import')
+  clearSalesImport(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.clearSalesImport(id);
   }
   @Post('periods/:id/recompute')
   recompute(@Param('id', ParseUUIDPipe) id: string) {

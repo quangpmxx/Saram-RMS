@@ -1,5 +1,5 @@
-import { clientApi } from "./api-client";
-import type { AccountRole } from "./types";
+import { clientApi, clientApiUpload } from "./api-client";
+import type { AccountRole, Office } from "./types";
 
 /** Tiền lương (2026-11-13) — kiểu dữ liệu + lớp gọi API /payroll và /my-payslip. */
 
@@ -84,6 +84,7 @@ export interface PayrollSummary {
   id: string;
   year: number;
   month: number;
+  office: Office;
   status: PayrollStatus;
   slip_count: number;
   total_net_pay: number;
@@ -139,6 +140,8 @@ export interface PayrollDetail {
   id: string;
   year: number;
   month: number;
+  office: Office;
+  sales_import: SalesImport | null;
   status: PayrollStatus;
   slips: PayrollSlip[];
 }
@@ -190,7 +193,7 @@ export const payrollApi = {
   saveCommissionRates: (rates: Omit<CommissionRate, "company_name">[]) =>
     send("/payroll/commission-rates", "PUT", { rates }),
   periods: () => clientApi<PayrollSummary[]>("/payroll/periods"),
-  createPeriod: (year: number, month: number) => send<{ id: string }>("/payroll/periods", "POST", { year, month }),
+  createPeriod: (year: number, month: number, office: Office) => send<{ id: string }>("/payroll/periods", "POST", { year, month, office }),
   period: (id: string) => clientApi<PayrollDetail>(`/payroll/periods/${id}`),
   recompute: (id: string) => send(`/payroll/periods/${id}/recompute`, "POST"),
   changeStatus: (id: string, action: "lock" | "unlock" | "send" | "complete") =>
@@ -209,4 +212,40 @@ export const payrollApi = {
   mySlips: () => clientApi<MySlip[]>("/my-payslip"),
   respondMySlip: (id: string, action: "confirm" | "question", question?: string) =>
     send(`/my-payslip/${id}/respond`, "POST", { action, question }),
+};
+
+/** Doanh số Sale tải từ file Excel (2026-12-07): số LĐ CT/TV trên 6 công theo từng tên sale. */
+export interface SalesImportGroup {
+  name: string;
+  account_id: string | null;
+  ct: number;
+  tv: number;
+  rows: number;
+}
+export interface SalesImport {
+  file_name: string;
+  imported_at: string;
+  rate_ct: number;
+  rate_tv: number;
+  groups: SalesImportGroup[];
+}
+export interface SalesImportPreview {
+  file_name: string;
+  total_rows: number;
+  not_counted: number;
+  unknown_type: number;
+  rate_ct: number;
+  rate_tv: number;
+  groups: SalesImportGroup[];
+  accounts: { id: string; full_name: string; role: AccountRole }[];
+}
+export const salesImportApi = {
+  preview: (payrollId: string, file: File) => {
+    const data = new FormData();
+    data.append("file", file);
+    return clientApiUpload<SalesImportPreview>(`/payroll/periods/${payrollId}/sales-import/preview`, data);
+  },
+  save: (payrollId: string, body: Omit<SalesImport, "imported_at">) =>
+    send(`/payroll/periods/${payrollId}/sales-import`, "PUT", body),
+  clear: (payrollId: string) => send(`/payroll/periods/${payrollId}/sales-import`, "DELETE"),
 };

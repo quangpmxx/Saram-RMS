@@ -120,7 +120,7 @@ export class PayrollDemoService {
       const year = d.getUTCFullYear();
       const month = d.getUTCMonth() + 1;
       const exists = await this.prisma.payroll.findUnique({
-        where: { year_month: { year, month } },
+        where: { year_month_office: { year, month, office: 'hanoi' } },
       });
       if (exists) continue;
 

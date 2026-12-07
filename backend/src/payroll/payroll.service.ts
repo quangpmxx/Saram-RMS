@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -13,15 +14,37 @@ import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interfa
 import { evaluateFormula, FormulaError } from './formula';
 import { DEFAULT_COMPONENTS } from './payroll-presets';
 import { LatePenaltyService } from '../late-penalty/late-penalty.service';
+import { DEFAULT_OFFICE, OFFICE_LABEL } from '../common/constants/office';
 import type {
   CreatePayrollDto,
   RespondSlipDto,
   SaveCommissionRatesDto,
+  SaveSalesImportDto,
   UpdateAccountSettingDto,
   UpdateSlipDto,
   UpsertComponentDto,
   UpsertTemplateDto,
 } from './dto/payroll.dto';
+import { guessAccount, normalizeText, parseSalesFile } from './sales-import';
+
+/** Hoa hồng mặc định 1 lao động trên 6 công (user 2026-12-07, VP Hà Nội): CT 100K, TV 70K. */
+const DEFAULT_RATE_CT = 100_000;
+const DEFAULT_RATE_TV = 70_000;
+
+/** Cột payrolls.sales_import — doanh số Sale tải từ file Excel. */
+interface SalesImportData {
+  file_name: string;
+  imported_at: string;
+  rate_ct: number;
+  rate_tv: number;
+  groups: {
+    name: string;
+    account_id: string | null;
+    ct: number;
+    tv: number;
+    rows: number;
+  }[];
+}
 
 /** Số liệu hệ thống tự lấy cho từng người mỗi tháng — dùng làm biến trong công thức. */
 export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
@@ -47,7 +70,26 @@ export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
   { code: 'NGAY_NGHI_BU', label: 'Số ngày nghỉ bù (B)' },
   {
     code: 'SO_LAO_DONG',
-    label: 'Số lao động trong Nhập doanh số của người đó',
+    label:
+      'Số lao động trong Nhập doanh số của người đó (có file doanh số Sale: số LĐ trên 6 công trong file)',
+  },
+  {
+    code: 'SO_LD_CT',
+    label: 'File doanh số Sale: số lao động chính thức (CT) trên 6 công',
+  },
+  {
+    code: 'SO_LD_TV',
+    label: 'File doanh số Sale: số lao động thời vụ (TV) trên 6 công',
+  },
+  {
+    code: 'SO_LD_TEAM',
+    label:
+      'Số lao động DS Sale của cả nhóm người đó (cộng mọi người cùng nhóm, kể cả chính mình) — dùng cho Leader',
+  },
+  {
+    code: 'SO_LD_TOAN_BO',
+    label:
+      'Số lao động DS Sale của toàn bộ văn phòng trong bảng lương — dùng cho Quản lý',
   },
   {
     code: 'TONG_GIO_DS',
@@ -55,7 +97,8 @@ export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
   },
   {
     code: 'HOA_HONG_DAU',
-    label: 'DS Sale: tổng (mỗi đầu lao động × mức theo đầu của công ty)',
+    label:
+      'DS Sale: tổng (mỗi đầu lao động × mức theo đầu của công ty; có file doanh số Sale: CT × mức CT + TV × mức TV)',
   },
   {
     code: 'HOA_HONG_GIO',
@@ -416,6 +459,10 @@ export class PayrollService {
       NGAY_NGHI_KHONG_PHEP: 0,
       NGAY_NGHI_BU: 0,
       SO_LAO_DONG: 6,
+      SO_LD_CT: 4,
+      SO_LD_TV: 2,
+      SO_LD_TEAM: 30,
+      SO_LD_TOAN_BO: 60,
       TONG_GIO_DS: 1_000,
       HOA_HONG_DAU: 450_000,
       HOA_HONG_GIO: 1_500_000,
@@ -639,6 +686,7 @@ export class PayrollService {
       id: p.id,
       year: p.year,
       month: p.month,
+      office: p.office,
       status: p.status,
       slip_count: p.slips.length,
       total_net_pay: p.slips.reduce((s, x) => s + num(x.netPay), 0),
@@ -650,15 +698,18 @@ export class PayrollService {
   }
 
   async createPayroll(dto: CreatePayrollDto, user: AuthenticatedUser) {
+    const office = dto.office ?? DEFAULT_OFFICE;
     const exists = await this.prisma.payroll.findUnique({
-      where: { year_month: { year: dto.year, month: dto.month } },
+      where: {
+        year_month_office: { year: dto.year, month: dto.month, office },
+      },
     });
     if (exists)
       throw new ConflictException(
-        `Đã có bảng lương tháng ${dto.month}/${dto.year}`,
+        `Đã có bảng lương tháng ${dto.month}/${dto.year} của ${OFFICE_LABEL[office]}`,
       );
     const payroll = await this.prisma.payroll.create({
-      data: { year: dto.year, month: dto.month, createdById: user.id },
+      data: { year: dto.year, month: dto.month, office, createdById: user.id },
     });
     await this.compute(payroll.id);
     return { id: payroll.id };
@@ -702,11 +753,13 @@ export class PayrollService {
       penalties,
     ] = await Promise.all([
       this.prisma.account.findMany({
-        where: { status: 'active', deletedAt: null },
+        // Chỉ nhân viên thuộc văn phòng của bảng lương (2026-12-07).
+        where: { status: 'active', deletedAt: null, office: payroll.office },
         select: {
           id: true,
           role: true,
           attendanceTracked: true,
+          teamId: true,
           payrollSetting: true,
         },
       }),
@@ -768,20 +821,37 @@ export class PayrollService {
     }
     // Hoa hồng công ty (user 2026-11-15): dòng DS Sale = mỗi đầu lao động × mức theo
     // đầu; dòng DS Media / Tuyển dụng / Đưa đón = giờ × mức theo giờ của vị trí đó.
-    const sale = new Map<
-      string,
-      { count: number; hours: number; perHead: number; perHour: number }
-    >();
+    // Có file doanh số Sale (2026-12-07): DS Sale lấy từ file (CT × mức CT + TV × mức TV),
+    // bỏ qua dòng DS Sale ở trang Nhập doanh số để không tính 2 lần.
+    type SaleSum = {
+      count: number;
+      ct: number;
+      tv: number;
+      hours: number;
+      perHead: number;
+      perHour: number;
+      // Số lao động DS Sale (không gồm DS Media / Tuyển dụng / Đưa đón) — cho SO_LD_TEAM.
+      heads: number;
+    };
+    const emptySum = (): SaleSum => ({
+      count: 0,
+      ct: 0,
+      tv: 0,
+      hours: 0,
+      perHead: 0,
+      perHour: 0,
+      heads: 0,
+    });
+    const salesImport =
+      payroll.salesImport as unknown as SalesImportData | null;
+    const sale = new Map<string, SaleSum>();
     for (const row of sales) {
-      const m = sale.get(row.saleUserId!) ?? {
-        count: 0,
-        hours: 0,
-        perHead: 0,
-        perHour: 0,
-      };
+      if (salesImport && row.kind === 'sale') continue;
+      const m = sale.get(row.saleUserId!) ?? emptySum();
       const rate = row.companyId ? rateByCompany.get(row.companyId) : undefined;
       m.count += 1;
       if (row.kind === 'sale') {
+        m.heads += 1;
         m.perHead += num(rate?.ratePerHead);
       } else {
         const hours = num(row.totalHours);
@@ -800,6 +870,27 @@ export class PayrollService {
       }
       sale.set(row.saleUserId!, m);
     }
+    for (const g of salesImport?.groups ?? []) {
+      if (!g.account_id) continue;
+      const m = sale.get(g.account_id) ?? emptySum();
+      m.count += g.ct + g.tv;
+      m.heads += g.ct + g.tv;
+      m.ct += g.ct;
+      m.tv += g.tv;
+      m.perHead += g.ct * salesImport!.rate_ct + g.tv * salesImport!.rate_tv;
+      sale.set(g.account_id, m);
+    }
+
+    // Leader / Quản lý (2026-12-07): số LĐ DS Sale của cả nhóm và của cả văn phòng.
+    const teamOf = new Map(accounts.map((a) => [a.id, a.teamId]));
+    const headsByTeam = new Map<string, number>();
+    let allHeads = 0;
+    for (const [accountId, m] of sale) {
+      if (!teamOf.has(accountId)) continue; // người ngoài văn phòng của bảng lương
+      allHeads += m.heads;
+      const team = teamOf.get(accountId);
+      if (team) headsByTeam.set(team, (headsByTeam.get(team) ?? 0) + m.heads);
+    }
 
     const writes: Prisma.PrismaPromise<unknown>[] = [];
     for (const acc of accounts) {
@@ -810,12 +901,7 @@ export class PayrollService {
         continue;
 
       const a = att.get(acc.id) ?? {};
-      const s = sale.get(acc.id) ?? {
-        count: 0,
-        hours: 0,
-        perHead: 0,
-        perHour: 0,
-      };
+      const s = sale.get(acc.id) ?? emptySum();
       const worked = (a.present ?? 0) + (a.half ?? 0) * 0.5;
       const inputs: Record<string, number> = {
         LUONG_CO_BAN: num(setting?.baseSalary),
@@ -830,6 +916,10 @@ export class PayrollService {
         NGAY_NGHI_KHONG_PHEP: a.unpaid_leave ?? 0,
         NGAY_NGHI_BU: a.compensatory_leave ?? 0,
         SO_LAO_DONG: s.count,
+        SO_LD_CT: s.ct,
+        SO_LD_TV: s.tv,
+        SO_LD_TEAM: acc.teamId ? (headsByTeam.get(acc.teamId) ?? 0) : 0,
+        SO_LD_TOAN_BO: allHeads,
         TONG_GIO_DS: s.hours,
         HOA_HONG_DAU: s.perHead,
         HOA_HONG_GIO: s.perHour,
@@ -872,6 +962,127 @@ export class PayrollService {
     return { ok: true };
   }
 
+  // ── Doanh số Sale từ file Excel (2026-12-07) ────────────────────────────────
+
+  /**
+   * Đọc file doanh số (chưa lưu): đếm lao động CT/TV trên 6 công theo từng tên sale,
+   * đoán nhân viên — ưu tiên nhân viên đã chọn cho tên đó ở lần tải trước, sau đó theo
+   * họ tên. Trả danh sách nhân viên văn phòng của bảng lương để kế toán chọn tên chưa nhận ra.
+   */
+  async previewSalesImport(
+    payrollId: string,
+    file: Express.Multer.File | undefined,
+  ) {
+    const payroll = await this.getPayrollOrThrow(payrollId);
+    if (!file?.buffer?.length)
+      throw new BadRequestException('Chưa chọn file Excel');
+    let parsed: Awaited<ReturnType<typeof parseSalesFile>>;
+    try {
+      parsed = await parseSalesFile(file.buffer);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    const [accounts, earlier] = await Promise.all([
+      this.prisma.account.findMany({
+        where: { status: 'active', deletedAt: null, office: payroll.office },
+        select: { id: true, fullName: true, role: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      this.prisma.payroll.findMany({
+        where: { salesImport: { not: Prisma.DbNull } },
+        orderBy: [{ year: 'desc' }, { month: 'desc' }],
+        select: { salesImport: true },
+      }),
+    ]);
+    const ids = new Set(accounts.map((a) => a.id));
+    // Tên sale → nhân viên kế toán đã chọn lần gần nhất (bảng lương mới nhất thắng).
+    const remembered = new Map<string, string>();
+    for (const p of earlier) {
+      const data = p.salesImport as unknown as SalesImportData;
+      for (const g of data.groups ?? []) {
+        const key = normalizeText(g.name);
+        if (g.account_id && ids.has(g.account_id) && !remembered.has(key))
+          remembered.set(key, g.account_id);
+      }
+    }
+    // Lựa chọn đã lưu của chính bảng lương này được ưu tiên nhất.
+    const current = payroll.salesImport as unknown as SalesImportData | null;
+    for (const g of current?.groups ?? []) {
+      if (g.account_id && ids.has(g.account_id))
+        remembered.set(normalizeText(g.name), g.account_id);
+    }
+    return {
+      file_name: file.originalname,
+      total_rows: parsed.total_rows,
+      not_counted: parsed.not_counted,
+      unknown_type: parsed.unknown_type,
+      rate_ct: current?.rate_ct ?? DEFAULT_RATE_CT,
+      rate_tv: current?.rate_tv ?? DEFAULT_RATE_TV,
+      groups: parsed.groups.map((g) => ({
+        ...g,
+        account_id:
+          remembered.get(normalizeText(g.name)) ??
+          guessAccount(g.name, accounts),
+      })),
+      accounts: accounts.map((a) => ({
+        id: a.id,
+        full_name: a.fullName,
+        role: a.role,
+      })),
+    };
+  }
+
+  /** Lưu doanh số Sale từ file (bảng lương nháp) rồi tính lại. */
+  async saveSalesImport(payrollId: string, dto: SaveSalesImportDto) {
+    const payroll = await this.getPayrollOrThrow(payrollId);
+    if (payroll.status !== 'draft')
+      throw new ConflictException(
+        'Bảng lương đã chốt — mở chốt trước khi tải doanh số',
+      );
+    const accountIds = dto.groups
+      .map((g) => g.account_id)
+      .filter((x): x is string => !!x);
+    if (accountIds.length) {
+      const found = await this.prisma.account.count({
+        where: { id: { in: [...new Set(accountIds)] }, office: payroll.office },
+      });
+      if (found !== new Set(accountIds).size)
+        throw new BadRequestException(
+          'Có nhân viên không thuộc văn phòng của bảng lương',
+        );
+    }
+    const data: SalesImportData = {
+      file_name: dto.file_name,
+      imported_at: new Date().toISOString(),
+      rate_ct: dto.rate_ct,
+      rate_tv: dto.rate_tv,
+      groups: dto.groups.map((g) => ({
+        name: g.name,
+        account_id: g.account_id ?? null,
+        ct: g.ct,
+        tv: g.tv,
+        rows: g.rows,
+      })),
+    };
+    await this.prisma.payroll.update({
+      where: { id: payrollId },
+      data: { salesImport: data as unknown as Prisma.InputJsonValue },
+    });
+    return this.compute(payrollId);
+  }
+
+  /** Bỏ file doanh số Sale → DS Sale quay lại lấy từ trang Nhập doanh số. */
+  async clearSalesImport(payrollId: string) {
+    const payroll = await this.getPayrollOrThrow(payrollId);
+    if (payroll.status !== 'draft')
+      throw new ConflictException('Bảng lương đã chốt — mở chốt trước');
+    await this.prisma.payroll.update({
+      where: { id: payrollId },
+      data: { salesImport: Prisma.DbNull },
+    });
+    return this.compute(payrollId);
+  }
+
   async getPayroll(id: string) {
     const payroll = await this.prisma.payroll.findUnique({
       where: { id },
@@ -899,6 +1110,8 @@ export class PayrollService {
       id: payroll.id,
       year: payroll.year,
       month: payroll.month,
+      office: payroll.office,
+      sales_import: payroll.salesImport,
       status: payroll.status,
       locked_at: payroll.lockedAt,
       sent_at: payroll.sentAt,
@@ -1162,6 +1375,7 @@ export class PayrollService {
         id: p.id,
         year: p.year,
         month: p.month,
+        office: p.office,
         status: p.status,
         slip_count: p.slips.length,
         total_net_pay: total,
