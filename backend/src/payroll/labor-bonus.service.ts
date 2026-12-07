@@ -77,6 +77,16 @@ export class LaborBonusService {
     if (q.paid === 'yes') where.paidDate = { not: null };
     if (q.paid === 'no') where.paidDate = null;
     if (q.company_id) where.companyId = q.company_id;
+    // Văn phòng (2026-12-07): theo VP của Sale / Người tuyển; dòng chưa có thì theo người nhập.
+    if (q.office)
+      where.AND = [
+        {
+          OR: [
+            { saleUser: { office: q.office } },
+            { saleUserId: null, createdBy: { office: q.office } },
+          ],
+        },
+      ];
     const k = q.keyword?.trim();
     if (k) {
       where.OR = [

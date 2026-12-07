@@ -425,7 +425,12 @@ export function ReportsPanel() {
               }}
             >
               <option value="">— Chọn nhân viên —</option>
-              {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.full_name}</option>)}
+              {/* Nhân viên gom theo văn phòng (2026-12-07). */}
+              {OFFICES.filter((o) => accounts.some((a) => a.office === o)).map((o) => (
+                <optgroup key={o} label={OFFICE_LABEL[o]}>
+                  {accounts.filter((a) => a.office === o).map((a) => <option key={a.account_id} value={a.account_id}>{a.full_name}</option>)}
+                </optgroup>
+              ))}
             </Select>
           </Field>
         )}

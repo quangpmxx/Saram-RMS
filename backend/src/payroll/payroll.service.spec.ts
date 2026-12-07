@@ -152,6 +152,7 @@ describe('PayrollService.compute', () => {
         ]),
       },
       payrollSlip: {
+        deleteMany: jest.fn(),
         findMany: jest.fn().mockResolvedValue(opts.oldSlips ?? []),
         findFirst: jest.fn(({ where }: any) =>
           Promise.resolve(
@@ -344,6 +345,7 @@ describe('PayrollService.compute — file doanh số Sale + Leader / Quản lý'
       },
       payrollCommissionRate: { findMany: jest.fn().mockResolvedValue([]) },
       payrollSlip: {
+        deleteMany: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn((a) => created.push(a.data)),
         update: jest.fn(),
@@ -351,6 +353,10 @@ describe('PayrollService.compute — file doanh số Sale + Leader / Quản lý'
       $transaction: jest.fn().mockResolvedValue([]),
     };
     await new PayrollService(prisma, {} as never).compute('p1');
+    // Tính lại cả bảng: bỏ phiếu của người VP khác.
+    expect(prisma.payrollSlip.deleteMany).toHaveBeenCalledWith({
+      where: { payrollId: 'p1', account: { office: { not: 'hanoi' } } },
+    });
     const inputs = (id: string) =>
       created.find((s) => s.accountId === id).inputs;
     expect(inputs('a1')).toMatchObject({

@@ -981,6 +981,13 @@ export class PayrollService {
     }
 
     const writes: Prisma.PrismaPromise<unknown>[] = [];
+    // Tính lại cả bảng: bỏ phiếu của người không thuộc VP của bảng lương (vd đã chuyển VP).
+    if (!onlyAccountId)
+      writes.push(
+        this.prisma.payrollSlip.deleteMany({
+          where: { payrollId, account: { office: { not: payroll.office } } },
+        }),
+      );
     for (const acc of accounts) {
       if (onlyAccountId && acc.id !== onlyAccountId) continue;
       const setting = acc.payrollSetting;

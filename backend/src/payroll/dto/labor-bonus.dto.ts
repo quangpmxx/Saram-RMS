@@ -17,6 +17,7 @@ import {
   BONUS_GROUPS,
   type BonusGroup,
 } from '../../sales-entry/dto/list-ds-sale-query.dto';
+import { OFFICES, type Office } from '../../common/constants/office';
 
 /** GET /labor-bonus — trang Kế toán › Thưởng lao động. */
 export class LaborBonusQueryDto {
@@ -49,6 +50,11 @@ export class LaborBonusQueryDto {
   @IsString()
   @MaxLength(100)
   keyword?: string;
+
+  /** Văn phòng (2026-12-07): theo VP của Sale / Người tuyển; dòng chưa có thì theo người nhập. */
+  @IsOptional()
+  @IsIn(OFFICES)
+  office?: Office;
 }
 
 export class MarkLaborBonusPaidDto {

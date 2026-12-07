@@ -10,7 +10,7 @@ import { ApiError, clientApi, clientApiBlob } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/payroll-api";
 import { useToast } from "@/lib/toast-context";
-import { BONUS_GROUP_LABEL, type BonusGroup, type DsSaleRow } from "@/lib/types";
+import { BONUS_GROUP_LABEL, OFFICES, OFFICE_LABEL, type BonusGroup, type DsSaleRow, type Office } from "@/lib/types";
 
 /**
  * Kế toán › Thưởng lao động (2026-11-15): danh sách "Nhập thưởng lao động" của 4 bộ phận
@@ -70,6 +70,7 @@ export function LaborBonusPanel({
   const [month, setMonth] = useState(initialMonth);
   const [group, setGroup] = useState<GroupTab>("all");
   const [paid, setPaid] = useState<"" | "yes" | "no">("");
+  const [office, setOffice] = useState<Office | "">("hanoi");
   const [keyword, setKeyword] = useState("");
   const [search, setSearch] = useState("");
   const [data, setData] = useState<LaborBonusList | null>(null);
@@ -88,8 +89,8 @@ export function LaborBonusPanel({
   }, [keyword]);
 
   const params = useMemo(
-    () => ({ year, month, group: group === "all" ? undefined : group, paid: paid || undefined, keyword: search || undefined }),
-    [year, month, group, paid, search],
+    () => ({ year, month, office: office || undefined, group: group === "all" ? undefined : group, paid: paid || undefined, keyword: search || undefined }),
+    [year, month, office, group, paid, search],
   );
 
   const qs = queryString(params);
@@ -132,7 +133,7 @@ export function LaborBonusPanel({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `thuong-lao-dong-${group === "all" ? "chung" : group}-${year}-${String(month).padStart(2, "0")}.xlsx`;
+      a.download = `thuong-lao-dong-${office || "tat-ca"}-${group === "all" ? "chung" : group}-${year}-${String(month).padStart(2, "0")}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -202,6 +203,16 @@ export function LaborBonusPanel({
 
       {/* Bộ lọc + thao tác */}
       <div className="flex flex-wrap items-end gap-2">
+        <Field label="Văn phòng" uiSize="xs" className="w-36">
+          <Select uiSize="xs" value={office} onChange={(e) => setOffice(e.target.value as Office | "")}>
+            <option value="">Tất cả văn phòng</option>
+            {OFFICES.map((o) => (
+              <option key={o} value={o}>
+                {OFFICE_LABEL[o]}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Tháng" uiSize="xs" className="w-24">
           <Select uiSize="xs" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
