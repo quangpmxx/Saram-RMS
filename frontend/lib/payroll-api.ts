@@ -52,6 +52,7 @@ export interface PayrollAccountSetting {
   position: string | null;
   team_name: string | null;
   attendance_tracked: boolean;
+  office: Office;
   base_salary: number;
   /** Lương cơ bản mặc định theo vị trí khi chưa đặt riêng (Sale 7.000.000), 0 = không có. */
   default_base_salary: number;
@@ -240,7 +241,7 @@ export interface SalesImportPreview {
   rate_ct: number;
   rate_tv: number;
   groups: SalesImportGroup[];
-  accounts: { id: string; full_name: string; role: AccountRole }[];
+  accounts: { id: string; full_name: string; role: AccountRole; has_slip: boolean }[];
 }
 export const salesImportApi = {
   preview: (payrollId: string, file: File) => {

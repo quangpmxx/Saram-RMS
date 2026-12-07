@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select } from "@/components/ui/form";
@@ -44,6 +44,7 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);
   const [office, setOffice] = useState<Office>("hanoi");
+  const [openOffices, setOpenOffices] = useState<Office[]>([]);
   const [busy, setBusy] = useState(false);
 
   const loadList = () => payrollApi.periods().then(setList).catch((e) => toast.error(errText(e, "Không tải được danh sách bảng lương")));
@@ -54,6 +55,7 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
     setBusy(true);
     try {
       const { id } = await payrollApi.createPeriod(year, month, office);
+      setOpenOffices((x) => (x.includes(office) ? x : [...x, office]));
       await loadList();
       setOpenId(id);
     } catch (e) {
@@ -111,9 +113,21 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
             </tr>
           </thead>
           <tbody>
-            {list.map((p) => (
+            {/* Mỗi văn phòng 1 dòng; bấm vào mới hiện các tháng (2026-12-07, user yêu cầu). */}
+            {OFFICES.filter((o) => list.some((p) => p.office === o)).map((o) => {
+              const rows = list.filter((p) => p.office === o);
+              const open = openOffices.includes(o);
+              return (
+                <Fragment key={o}>
+                  <tr className="cursor-pointer bg-slate-50 hover:bg-slate-100" onClick={() => setOpenOffices(open ? openOffices.filter((x) => x !== o) : [...openOffices, o])}>
+                    <td className={`${tdClass} font-semibold text-slate-900`} colSpan={6}>
+                      <span className="inline-block w-4 text-slate-500">{open ? "▾" : "▸"}</span>
+                      {OFFICE_LABEL[o]} <span className="font-normal text-slate-500">· {rows.length} bảng lương · mới nhất tháng {rows[0].month}/{rows[0].year} ({PAYROLL_STATUS_LABEL[rows[0].status]})</span>
+                    </td>
+                  </tr>
+                  {open && rows.map((p) => (
               <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setOpenId(p.id)}>
-                <td className={`${tdClass} font-medium text-slate-900`}>Tháng {p.month}/{p.year} · {OFFICE_LABEL[p.office]}</td>
+                <td className={`${tdClass} pl-8 font-medium text-slate-900`}>Tháng {p.month}/{p.year}</td>
                 <td className={tdClass}><Badge variant={STATUS_VARIANT[p.status]}>{PAYROLL_STATUS_LABEL[p.status]}</Badge></td>
                 <td className={`${tdClass} text-right tabular-nums`}>{p.slip_count}</td>
                 <td className={`${tdClass} text-right font-medium tabular-nums`}>{formatMoney(p.total_net_pay)}</td>
@@ -123,7 +137,10 @@ export function PayrollPanel({ canEdit, initialYear, initialMonth }: { canEdit: 
                 </td>
                 <td className={`${tdClass} text-right text-brand-700`}>Mở ›</td>
               </tr>
-            ))}
+                  ))}
+                </Fragment>
+              );
+            })}
             {list.length === 0 && (
               <tr>
                 <td className={`${tdClass} py-8 text-center text-slate-400`} colSpan={6}>Chưa có bảng lương nào. Chọn tháng rồi bấm “Lập bảng lương”.</td>

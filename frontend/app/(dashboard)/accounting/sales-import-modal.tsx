@@ -55,6 +55,9 @@ export function SalesImportModal({
   const tv = Number(rateTv) || 0;
   const groups = preview?.groups ?? [];
   const unmatched = groups.filter((g) => !picked[g.name] && g.ct + g.tv > 0);
+  // Người được chọn nhưng không có phiếu trong bảng lương này → doanh số không vào lương.
+  const noSlip = new Set((preview?.accounts ?? []).filter((a) => !a.has_slip).map((a) => a.id));
+  const lost = groups.filter((g) => picked[g.name] && noSlip.has(picked[g.name]) && g.ct + g.tv > 0);
   const total = groups.reduce((t, g) => t + (picked[g.name] ? g.ct * ct + g.tv * tv : 0), 0);
 
   async function save() {
@@ -110,6 +113,11 @@ export function SalesImportModal({
               {preview.total_rows} lao động trong file · {preview.total_rows - preview.not_counted} người trên 6 công được tính
               {preview.unknown_type > 0 && <span className="text-amber-700"> · {preview.unknown_type} dòng loại hình không phải CT/TV (không tính)</span>}
             </p>
+            {lost.length > 0 && (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {lost.map((g) => g.name).join(", ")}: nhân viên được chọn chưa có phiếu trong bảng lương này (không chấm công, chưa có lương) — doanh số sẽ không vào lương. Chọn lại người, hoặc bật chấm công / đặt lương cho người đó rồi bấm “Tính lại”.
+              </p>
+            )}
             {unmatched.length > 0 && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
                 Phần mềm chưa nhận ra {unmatched.length} tên sale — chọn nhân viên ở ô màu vàng. Lần sau tên đó sẽ tự nhận.

@@ -370,6 +370,41 @@ export class PayrollService {
         `"${c.name}" đang nằm trong mẫu "${used.name}" — gỡ khỏi mẫu trước khi xoá`,
       );
     }
+    // Công thức khác (của thành phần, của mẫu, hoặc công thức riêng từng người) còn dùng mã
+    // này thì xoá xong sẽ báo lỗi công thức và không chốt được bảng lương (2026-12-07).
+    const ref = new RegExp(`\\b${c.code}\\b`);
+    const [others, settings] = await Promise.all([
+      this.prisma.payrollComponent.findMany({
+        where: { id: { not: id } },
+        select: { name: true, formula: true },
+      }),
+      this.prisma.payrollAccountSetting.findMany({
+        select: { overrides: true, account: { select: { fullName: true } } },
+      }),
+    ]);
+    const inTemplate = templates.find((t) =>
+      (t.items as unknown as TemplateItem[]).some(
+        (i) => i.formula && ref.test(i.formula),
+      ),
+    );
+    if (inTemplate)
+      throw new ConflictException(
+        `Công thức trong mẫu "${inTemplate.name}" đang dùng ${c.code} — sửa trước khi xoá`,
+      );
+    const inComponent = others.find((o) => o.formula && ref.test(o.formula));
+    if (inComponent)
+      throw new ConflictException(
+        `Công thức của "${inComponent.name}" đang dùng ${c.code} — sửa công thức đó trước khi xoá`,
+      );
+    const inPerson = settings.find((s) =>
+      Object.values((s.overrides ?? {}) as Record<string, string>).some(
+        (f) => typeof f === 'string' && ref.test(f),
+      ),
+    );
+    if (inPerson)
+      throw new ConflictException(
+        `Công thức riêng của ${inPerson.account.fullName} đang dùng ${c.code} — sửa trước khi xoá`,
+      );
     await this.prisma.payrollComponent.delete({ where: { id } });
     return { ok: true };
   }
@@ -580,6 +615,13 @@ export class PayrollService {
   }
 
   async deleteTemplate(id: string) {
+    const t = await this.prisma.payrollTemplate.findUnique({ where: { id } });
+    if (!t) throw new NotFoundException('Không tìm thấy mẫu bảng lương');
+    // Người không có mẫu riêng / theo vị trí dùng mẫu mặc định — xoá đi thì phiếu trống.
+    if (t.isDefault)
+      throw new ConflictException(
+        'Không xoá được mẫu mặc định — đặt mẫu khác làm mặc định trước',
+      );
     await this.prisma.$transaction([
       this.prisma.payrollAccountSetting.updateMany({
         where: { templateId: id },
@@ -604,6 +646,7 @@ export class PayrollService {
         attendanceTracked: true,
         hireDate: true,
         bankAccountNumber: true,
+        office: true,
         team: { select: { name: true } },
         payrollSetting: true,
       },
@@ -612,6 +655,7 @@ export class PayrollService {
       account_id: a.id,
       full_name: a.fullName,
       role: a.role,
+      office: a.office,
       position: a.position,
       team_name: a.team?.name ?? null,
       attendance_tracked: a.attendanceTracked,
@@ -1015,7 +1059,7 @@ export class PayrollService {
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
-    const [accounts, earlier] = await Promise.all([
+    const [accounts, earlier, slips] = await Promise.all([
       this.prisma.account.findMany({
         where: { status: 'active', deletedAt: null, office: payroll.office },
         select: { id: true, fullName: true, role: true },
@@ -1026,8 +1070,13 @@ export class PayrollService {
         orderBy: [{ year: 'desc' }, { month: 'desc' }],
         select: { salesImport: true },
       }),
+      this.prisma.payrollSlip.findMany({
+        where: { payrollId },
+        select: { accountId: true },
+      }),
     ]);
     const ids = new Set(accounts.map((a) => a.id));
+    const withSlip = new Set(slips.map((s) => s.accountId));
     // Tên sale → nhân viên kế toán đã chọn lần gần nhất (bảng lương mới nhất thắng).
     const remembered = new Map<string, string>();
     for (const p of earlier) {
@@ -1061,6 +1110,9 @@ export class PayrollService {
         id: a.id,
         full_name: a.fullName,
         role: a.role,
+        // Không có phiếu trong bảng lương này (không chấm công, chưa có lương) → doanh số
+        // chọn cho người này sẽ không vào lương; màn hình cảnh báo.
+        has_slip: withSlip.has(a.id),
       })),
     };
   }
@@ -1309,6 +1361,10 @@ export class PayrollService {
         if (!codes.some((c) => c.code === l.code))
           codes.push({ code: l.code, name: l.name });
     }
+    // Phiếu đã thu hồi hoặc thực lĩnh ≤ 0 không chuyển khoản (2026-12-07): vẫn có dòng để
+    // đối chiếu, ghi rõ "KHÔNG" và không cộng vào tổng cần chuyển.
+    const payable = (s: { confirm_status: string; net_pay: number }) =>
+      s.confirm_status !== RECALLED && s.net_pay > 0;
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet(`Lương T${payroll.month}-${payroll.year}`);
     ws.addRow([
@@ -1322,6 +1378,7 @@ export class PayrollService {
       'Công hưởng lương',
       ...codes.map((c) => c.name),
       'Thực lĩnh',
+      'Chuyển khoản',
       'Xác nhận',
       'Ghi chú',
     ]);
@@ -1338,11 +1395,18 @@ export class PayrollService {
         s.inputs.CONG_HUONG_LUONG ?? 0,
         ...codes.map((c) => s.lines.find((l) => l.code === c.code)?.value ?? 0),
         s.net_pay,
+        payable(s)
+          ? ''
+          : s.confirm_status === RECALLED
+            ? 'KHÔNG — đã thu hồi'
+            : 'KHÔNG — thực lĩnh ≤ 0',
         s.confirm_status === 'confirmed'
           ? 'Đã đồng ý'
           : s.confirm_status === 'question'
             ? 'Thắc mắc'
-            : 'Chưa xác nhận',
+            : s.confirm_status === RECALLED
+              ? 'Đã thu hồi'
+              : 'Chưa xác nhận',
         s.note ?? '',
       ]);
     });
@@ -1356,7 +1420,7 @@ export class PayrollService {
       '',
       '',
       ...codes.map(() => ''),
-      payroll.slips.reduce((t, s) => t + s.net_pay, 0),
+      payroll.slips.filter(payable).reduce((t, s) => t + s.net_pay, 0),
     ]).font = { bold: true };
     ws.columns.forEach((col, i) => {
       col.width = i === 1 ? 28 : i === 0 ? 6 : 18;
@@ -1365,7 +1429,7 @@ export class PayrollService {
     const buffer = Buffer.from(await wb.xlsx.writeBuffer());
     return {
       buffer,
-      filename: `bang-luong-${payroll.year}-${String(payroll.month).padStart(2, '0')}.xlsx`,
+      filename: `bang-luong-${payroll.office}-${payroll.year}-${String(payroll.month).padStart(2, '0')}.xlsx`,
     };
   }
 

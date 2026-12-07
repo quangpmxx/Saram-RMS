@@ -24,7 +24,7 @@ import { SlipDetail } from "@/components/payroll/slip-detail";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { useToast } from "@/lib/toast-context";
-import { ACCOUNT_ROLE_LABEL } from "@/lib/types";
+import { ACCOUNT_ROLE_LABEL, OFFICES, OFFICE_LABEL, type Office } from "@/lib/types";
 import {
   NATURE_LABEL,
   PAYROLL_STATUS_LABEL,
@@ -43,14 +43,29 @@ const thClass = "border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-left tex
 const tdClass = "border-b border-slate-100 px-3 py-2.5 text-sm text-slate-700 whitespace-nowrap";
 const cardClass = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/[0.03]";
 
+/**
+ * Số liệu báo cáo theo văn phòng (2026-12-07): mỗi VP có bảng lương riêng nên báo cáo /
+ * biểu đồ xem từng VP một (mặc định VP đầu tiên có bảng lương, thường là Hà Nội).
+ */
 function useReport() {
   const toast = useToast();
-  const [rows, setRows] = useState<PayrollReportRow[] | null>(null);
+  const [all, setAll] = useState<PayrollReportRow[] | null>(null);
+  const [office, setOffice] = useState<Office | "">("");
   useEffect(() => {
-    payrollApi.reportOverview().then(setRows).catch((e) => toast.error(errText(e, "Không tải được báo cáo")));
+    payrollApi.reportOverview().then(setAll).catch((e) => toast.error(errText(e, "Không tải được báo cáo")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return rows;
+  const offices = OFFICES.filter((o) => all?.some((r) => r.office === o));
+  const active = office && offices.includes(office) ? office : offices[0];
+  const rows = all ? all.filter((r) => r.office === active) : null;
+  const officePicker = offices.length > 0 && (
+    <Field label="Văn phòng" uiSize="sm" hideLabel className="w-36">
+      <Select uiSize="sm" value={active} onChange={(e) => setOffice(e.target.value as Office)}>
+        {offices.map((o) => <option key={o} value={o}>{OFFICE_LABEL[o]}</option>)}
+      </Select>
+    </Field>
+  );
+  return { rows, officePicker, officeLabel: active ? OFFICE_LABEL[active] : "" };
 }
 
 function ChartCard({ title, subtitle, children, className }: { title: string; subtitle?: string; children: ReactNode; className?: string }) {
@@ -138,7 +153,7 @@ const BANDS: [string, number, number][] = [
 ];
 
 function OverviewReport({ onGoTab }: { onGoTab: (tab: string) => void }) {
-  const rows = useReport();
+  const { rows, officePicker, officeLabel } = useReport();
   if (!rows) return <p className="py-10 text-center text-sm text-slate-400">Đang tải…</p>;
   const latest = rows[0];
   if (!latest) {
@@ -150,13 +165,14 @@ function OverviewReport({ onGoTab }: { onGoTab: (tab: string) => void }) {
       </div>
     );
   }
-  const period = `tháng ${latest.month}/${latest.year}`;
+  const period = `tháng ${latest.month}/${latest.year} · ${officeLabel}`;
   const income = latest.by_component.filter((c) => isIncome(c.nature));
   const sum = (nature: string) => latest.by_component.filter((c) => (nature === "income" ? isIncome(c.nature) : c.nature === nature)).reduce((t, c) => t + c.total, 0);
   const months = rows.slice(0, 12).reverse();
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex justify-end">{officePicker}</div>
       <div className="grid gap-4 xl:grid-cols-[1fr_20rem]">
         <section className={cn(cardClass, "bg-gradient-to-br from-brand-50 to-white")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -314,7 +330,7 @@ const STAR_KEY = "payroll-report-stars";
 
 export function ReportsPanel() {
   const toast = useToast();
-  const rows = useReport();
+  const { rows, officePicker } = useReport();
   const [report, setReport] = useState<ReportKey | null>(null);
   // Mục Báo cáo chỉ mở sau khi bấm menu (không render phía server) nên đọc localStorage ngay lúc khởi tạo được.
   const [stars, setStars] = useState<string[]>(() => {
@@ -390,6 +406,7 @@ export function ReportsPanel() {
       <div className="flex flex-wrap items-end gap-3">
         <Button size="sm" variant="ghost" onClick={() => setReport(null)}>‹ Tất cả báo cáo</Button>
         <h2 className="grow pb-1 text-base font-semibold text-slate-900">{meta.label}</h2>
+        {report !== "history" && officePicker}
         {needsPeriod && rows && rows.length > 0 && (
           <Field label="Bảng lương" uiSize="sm" hideLabel className="w-40">
             <Select uiSize="sm" value={selected?.id ?? ""} onChange={(e) => setPayrollId(e.target.value)}>

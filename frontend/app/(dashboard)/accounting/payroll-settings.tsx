@@ -10,7 +10,13 @@ import { TemplatePreview } from "@/components/payroll/template-preview";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { useToast } from "@/lib/toast-context";
-import { ACCOUNT_ROLE_LABEL, type AccountRole } from "@/lib/types";
+import {
+  ACCOUNT_ROLE_LABEL,
+  OFFICES,
+  OFFICE_LABEL,
+  type AccountRole,
+  type Office,
+} from "@/lib/types";
 import {
   NATURE_LABEL,
   formatMoney,
@@ -900,6 +906,7 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
   const [templates, setTemplates] = useState<PayrollTemplate[]>([]);
   const [components, setComponents] = useState<PayrollComponent[]>([]);
   const [keyword, setKeyword] = useState("");
+  const [office, setOffice] = useState<Office | "">("hanoi");
   const [draft, setDraft] = useState<SettingDraft | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -947,9 +954,12 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
   }
 
   const kw = keyword.trim().toLowerCase();
-  const shown = kw
-    ? rows.filter((r) => r.full_name.toLowerCase().includes(kw))
-    : rows;
+  // Lọc theo văn phòng (2026-12-07): mỗi VP 1 bảng lương; "" = tất cả.
+  const shown = rows.filter(
+    (r) =>
+      (!office || r.office === office) &&
+      (!kw || r.full_name.toLowerCase().includes(kw)),
+  );
   const draftTemplate = draft
     ? (templates.find((t) => t.id === draft.template_id) ??
       templateOf({ ...draft.row, template_id: null }))
@@ -965,12 +975,26 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
+        <Select
+          uiSize="sm"
+          className="w-40"
+          value={office}
+          onChange={(e) => setOffice(e.target.value as Office | "")}
+        >
+          <option value="">Tất cả văn phòng</option>
+          {OFFICES.map((o) => (
+            <option key={o} value={o}>
+              {OFFICE_LABEL[o]}
+            </option>
+          ))}
+        </Select>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
         <table className="w-full min-w-[760px]">
           <thead>
             <tr>
               <th className={thClass}>Họ và tên</th>
+              <th className={thClass}>Văn phòng</th>
               <th className={thClass}>Vị trí</th>
               <th className={thClass}>Nhóm</th>
               <th className={`${thClass} text-right`}>Lương cơ bản</th>
@@ -983,6 +1007,7 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
             {shown.map((row) => (
               <tr key={row.account_id}>
                 <td className={tdClass}>{row.full_name}</td>
+                <td className={tdClass}>{OFFICE_LABEL[row.office]}</td>
                 <td className={tdClass}>
                   {row.position || ACCOUNT_ROLE_LABEL[row.role]}
                 </td>
@@ -1296,6 +1321,13 @@ export function CommissionRatesPanel({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="flex max-w-5xl flex-col gap-3">
       <div className="flex items-center justify-end gap-2">
+        {/* 2026-12-07: bảng lương đã tải file doanh số Sale thì cột Sale ở đây không dùng. */}
+        <p className="grow text-xs text-slate-500">
+          Cột <b>Sale (đ/đầu LĐ)</b> chỉ dùng khi bảng lương lấy doanh số từ
+          trang Nhập doanh số. Bảng lương đã &quot;Tải doanh số Sale&quot; từ
+          file thì tính theo mức CT / TV đặt lúc tải (mặc định 100.000 /
+          70.000), không theo cột này.
+        </p>
         {canEdit && (
           <Button
             size="sm"

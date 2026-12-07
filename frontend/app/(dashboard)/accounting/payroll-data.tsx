@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { ApiError, clientApiBlob } from "@/lib/api-client";
 import { useToast } from "@/lib/toast-context";
-import { ACCOUNT_ROLE_LABEL } from "@/lib/types";
+import { ACCOUNT_ROLE_LABEL, OFFICES, OFFICE_LABEL, type Office } from "@/lib/types";
 import {
   PAYROLL_STATUS_LABEL,
   formatMoney,
@@ -31,6 +31,7 @@ function usePayrollPicker(filter?: (p: PayrollSummary) => boolean) {
   const toast = useToast();
   const [list, setList] = useState<PayrollSummary[] | null>(null);
   const [id, setId] = useState("");
+  const [office, setOffice] = useState<Office | "">("");
   const [data, setData] = useState<PayrollDetail | null>(null);
   const [version, setVersion] = useState(0);
 
@@ -42,7 +43,11 @@ function usePayrollPicker(filter?: (p: PayrollSummary) => boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
 
-  const activeId = id || list?.[0]?.id || "";
+  // Chọn văn phòng trước rồi mới chọn tháng (2026-12-07): mỗi VP có bảng lương riêng.
+  const offices = OFFICES.filter((o) => list?.some((p) => p.office === o));
+  const activeOffice = office && offices.includes(office) ? office : offices[0];
+  const officeList = (list ?? []).filter((p) => p.office === activeOffice);
+  const activeId = (officeList.some((p) => p.id === id) ? id : officeList[0]?.id) || "";
   useEffect(() => {
     if (!activeId) return;
     let stale = false;
@@ -57,11 +62,18 @@ function usePayrollPicker(filter?: (p: PayrollSummary) => boolean) {
   }, [activeId, version]);
 
   const picker = list && list.length > 0 && (
-    <Field label="Bảng lương" uiSize="sm" hideLabel className="w-56">
-      <Select uiSize="sm" value={activeId} onChange={(e) => setId(e.target.value)}>
-        {list.map((p) => <option key={p.id} value={p.id}>Tháng {p.month}/{p.year} — {PAYROLL_STATUS_LABEL[p.status]}</option>)}
-      </Select>
-    </Field>
+    <>
+      <Field label="Văn phòng" uiSize="sm" hideLabel className="w-36">
+        <Select uiSize="sm" value={activeOffice} onChange={(e) => setOffice(e.target.value as Office)}>
+          {offices.map((o) => <option key={o} value={o}>{OFFICE_LABEL[o]}</option>)}
+        </Select>
+      </Field>
+      <Field label="Bảng lương" uiSize="sm" hideLabel className="w-56">
+        <Select uiSize="sm" value={activeId} onChange={(e) => setId(e.target.value)}>
+          {officeList.map((p) => <option key={p.id} value={p.id}>Tháng {p.month}/{p.year} — {PAYROLL_STATUS_LABEL[p.status]}</option>)}
+        </Select>
+      </Field>
+    </>
   );
   return { list, data: data && data.id === activeId ? data : null, picker, reload: () => setVersion((v) => v + 1) };
 }
@@ -100,6 +112,9 @@ export function DataPanel({ kind, onGoTab }: { kind: "attendance" | "sales"; onG
         ]
       : [
           ["Số lao động", "SO_LAO_DONG"],
+          ["LĐ chính thức (file)", "SO_LD_CT"],
+          ["LĐ thời vụ (file)", "SO_LD_TV"],
+          ["Số LĐ cả nhóm", "SO_LD_TEAM"],
           ["Tổng giờ", "TONG_GIO_DS"],
           ["Hoa hồng theo đầu LĐ", "HOA_HONG_DAU", true],
           ["Hoa hồng theo giờ", "HOA_HONG_GIO", true],
@@ -112,7 +127,11 @@ export function DataPanel({ kind, onGoTab }: { kind: "attendance" | "sales"; onG
         <Input uiSize="sm" className="w-56" placeholder="Tìm theo tên" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
         {picker}
         <p className="grow text-right text-xs text-slate-400">
-          {kind === "attendance" ? "Lấy từ bảng Chấm công thủ công" : "Lấy từ trang Nhập doanh số (cột Sale / Người tuyển)"}
+          {kind === "attendance"
+            ? "Lấy từ bảng Chấm công thủ công"
+            : data?.sales_import
+              ? `DS Sale lấy từ file ${data.sales_import.file_name} (CT ${formatMoney(data.sales_import.rate_ct)} / TV ${formatMoney(data.sales_import.rate_tv)} mỗi LĐ trên 6 công); DS Media / Tuyển dụng / Đưa đón từ trang Nhập doanh số`
+              : "Lấy từ trang Nhập doanh số (cột Sale / Người tuyển)"}
           {data?.status === "draft" ? " · bấm “Tính lại” ở bảng lương để cập nhật" : " · đã khoá theo bảng lương"}
         </p>
       </div>
@@ -145,7 +164,7 @@ export function DataPanel({ kind, onGoTab }: { kind: "attendance" | "sales"; onG
             {data && (
               <tr className="bg-slate-50 font-semibold">
                 <td className={tdClass} colSpan={4}>Tổng cộng ({slips.length} người)</td>
-                {columns.map(([label, key]) => <td key={label} className={numCell}>{key === "CONG_CHUAN" || key === "MUC_HOA_HONG" ? "" : fmt(total(key))}</td>)}
+                {columns.map(([label, key]) => <td key={label} className={numCell}>{key === "CONG_CHUAN" || key === "MUC_HOA_HONG" || key === "SO_LD_TEAM" ? "" : fmt(total(key))}</td>)}
               </tr>
             )}
           </tbody>
@@ -172,7 +191,7 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `bang-luong-${data.year}-${String(data.month).padStart(2, "0")}.xlsx`;
+      a.download = `bang-luong-${data.office}-${data.year}-${String(data.month).padStart(2, "0")}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -181,7 +200,11 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
   }
 
   async function complete() {
-    if (!data || !window.confirm(`Đã đi lệnh ngân hàng xong? Bấm OK để hoàn thành bảng lương tháng ${data.month}/${data.year}.`)) return;
+    if (!data) return;
+    // Như Bảng công: hoàn thành được khi còn người chưa xác nhận, nhưng phải hỏi lại (2026-12-07).
+    const pending = data.slips.filter((s) => s.confirm_status === "pending").length;
+    const warn = pending ? `\nCòn ${pending} người chưa xác nhận phiếu lương.` : "";
+    if (!window.confirm(`Đã đi lệnh ngân hàng xong? Bấm OK để hoàn thành bảng lương tháng ${data.month}/${data.year} · ${OFFICE_LABEL[data.office]}.${warn}`)) return;
     setBusy(true);
     try {
       await payrollApi.changeStatus(data.id, "complete");
@@ -195,8 +218,11 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
   }
 
   const slips = data?.slips ?? [];
-  const total = slips.reduce((t, s) => t + s.net_pay, 0);
-  const missingBank = slips.filter((s) => !s.bank_account_number).length;
+  // Phiếu đã thu hồi / thực lĩnh ≤ 0: không chuyển khoản (file Excel ghi "KHÔNG").
+  const payable = (s: (typeof slips)[number]) => s.confirm_status !== "recalled" && s.net_pay > 0;
+  const skipped = slips.filter((s) => !payable(s)).length;
+  const total = slips.filter(payable).reduce((t, s) => t + s.net_pay, 0);
+  const missingBank = slips.filter((s) => payable(s) && !s.bank_account_number).length;
   const questions = slips.filter((s) => s.confirm_status === "question").length;
   const confirmed = slips.filter((s) => s.confirm_status === "confirmed").length;
 
@@ -215,7 +241,7 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
           {(
             [
               ["Tổng cần chi", `${formatMoney(total)} đ`, ""],
-              ["Số người nhận", String(slips.length), ""],
+              ["Số người nhận", String(slips.length - skipped), skipped ? `${skipped} phiếu không chuyển (đã thu hồi / thực lĩnh ≤ 0)` : ""],
               ["Đã đồng ý phiếu lương", `${confirmed}/${slips.length}`, questions ? `${questions} người đang thắc mắc` : ""],
               ["Thiếu số tài khoản", String(missingBank), missingBank ? "Bổ sung ở Quản lý tài khoản" : ""],
             ] as const
@@ -255,7 +281,7 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
                 <td className={`${tdClass} font-mono text-xs`}>{s.bank_account_number ?? <span className="font-sans text-amber-700">Chưa có</span>}</td>
                 <td className={tdClass}>{s.profile?.bank_name ?? "—"}</td>
                 <td className={tdClass}>{s.profile?.bank_account_holder ?? "—"}</td>
-                <td className={`${numCell} font-semibold text-emerald-700`}>{formatMoney(s.net_pay)}</td>
+                <td className={`${numCell} font-semibold ${payable(s) ? "text-emerald-700" : "text-slate-400 line-through"}`} title={payable(s) ? undefined : "Không chuyển khoản (đã thu hồi / thực lĩnh ≤ 0)"}>{formatMoney(s.net_pay)}</td>
                 <td className={tdClass}>
                   {s.confirm_status === "confirmed" ? <Badge variant="success">Đã đồng ý</Badge>
                     : s.confirm_status === "question" ? <Badge variant="danger" title={s.question ?? ""}>Thắc mắc</Badge>

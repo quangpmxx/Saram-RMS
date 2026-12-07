@@ -369,3 +369,59 @@ describe('PayrollService.compute — file doanh số Sale + Leader / Quản lý'
     expect(inputs('a5')).toMatchObject({ SO_LD_TEAM: 1 });
   });
 });
+
+describe('PayrollService — chặn xoá gây lỗi bảng lương', () => {
+  it('không xoá được mẫu mặc định', async () => {
+    const prisma: any = {
+      payrollTemplate: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 't1', name: 'Mặc định', isDefault: true }),
+      },
+      $transaction: jest.fn(),
+    };
+    await expect(
+      new PayrollService(prisma, {} as never).deleteTemplate('t1'),
+    ).rejects.toThrow('mẫu mặc định');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('không xoá được thành phần còn được công thức khác / công thức riêng dùng', async () => {
+    const build = (formula: string | null, override: string | null) => {
+      const prisma: any = {
+        payrollComponent: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 'c1', code: 'PC_A', name: 'Phụ cấp A' }),
+          findMany: jest.fn().mockResolvedValue([{ name: 'Tổng PC', formula }]),
+          delete: jest.fn(),
+        },
+        payrollTemplate: {
+          findMany: jest.fn().mockResolvedValue([{ name: 'M', items: [] }]),
+        },
+        payrollAccountSetting: {
+          findMany: jest.fn().mockResolvedValue(
+            override
+              ? [
+                  {
+                    overrides: { X: override },
+                    account: { fullName: 'Nguyễn Văn B' },
+                  },
+                ]
+              : [],
+          ),
+        },
+      };
+      return { prisma, service: new PayrollService(prisma, {} as never) };
+    };
+    await expect(
+      build('PC_A + 1', null).service.deleteComponent('c1'),
+    ).rejects.toThrow('Tổng PC');
+    await expect(
+      build(null, 'PC_A * 2').service.deleteComponent('c1'),
+    ).rejects.toThrow('Nguyễn Văn B');
+    const ok = build('PC_AB + 1', null); // mã khác (PC_AB) không tính là đang dùng
+    await ok.service.deleteComponent('c1');
+    expect(ok.prisma.payrollComponent.delete).toHaveBeenCalled();
+  });
+});
