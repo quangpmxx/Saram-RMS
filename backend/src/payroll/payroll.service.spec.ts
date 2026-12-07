@@ -15,6 +15,7 @@ describe('PayrollService.compute', () => {
       extraAccounts?: object[];
       status?: string;
       hireDate?: Date;
+      statuses?: string[];
     } = {},
   ) {
     const created: any[] = [];
@@ -79,7 +80,7 @@ describe('PayrollService.compute', () => {
       },
     ];
     // 20 ngày ✓, 2 ngày ½, 1 NP, 1 lễ, 1 nghỉ không phép — rải từ ngày 2.
-    const statuses = [
+    const statuses = opts.statuses ?? [
       ...Array(20).fill('present'),
       'half',
       'half',
@@ -214,11 +215,11 @@ describe('PayrollService.compute', () => {
       LUONG_NGHI_LE: 300000, // nghỉ lễ L: 7.500.000 / 25 × 1, tách khỏi công chính thức
       LUONG_NGAY_LE: 0,
       DOANH_SO: 260000, // 60.000 (Sale theo đầu) + 200.000 (theo giờ)
-      PC_CHUYEN_CAN: 300000,
+      PC_CHUYEN_CAN: 0, // có 1 ngày nghỉ không phép (N) → mất chuyên cần
       PC_DIEN_THOAI: 0,
       UNG_LUONG: 0,
     });
-    expect(slip.netPay).toBe(7460000);
+    expect(slip.netPay).toBe(7160000);
   });
 
   it('chính thức từ ngày 12: công trước đó hưởng 85%; phụ cấp riêng từng người; khoản nhập tay; mức hoa hồng riêng → theo đầu người', async () => {
@@ -251,7 +252,7 @@ describe('PayrollService.compute', () => {
       LUONG_NGHI_LE: 300000,
       LUONG_NGAY_LE: 600000,
       DOANH_SO: 200000, // 4 người × 50.000
-      PC_CHUYEN_CAN: 300000,
+      PC_CHUYEN_CAN: 0, // có N → mất chuyên cần (kể cả mức riêng)
       PC_DIEN_THOAI: 1500000,
       UNG_LUONG: 2000000,
     });
@@ -259,19 +260,51 @@ describe('PayrollService.compute', () => {
       true,
     );
     expect(slip.netPay).toBe(
-      2550000 + 3600000 + 300000 + 600000 + 200000 + 1500000 + 300000 - 2000000,
+      2550000 + 3600000 + 300000 + 600000 + 200000 + 1500000 - 2000000,
     );
     // Số đổi sau khi nhân viên đã đồng ý → phải xác nhận lại.
     expect(slip.confirmStatus).toBe('pending');
   });
 
   it('Sale: phụ cấp chuyên cần mặc định 300.000; đặt riêng thì theo mức riêng', async () => {
-    const { service, created } = build();
+    const ok = [...Array(22).fill('present'), 'paid_leave', 'holiday'];
+    const { service, created } = build({ statuses: ok });
     await service.compute('p1');
     expect(values(created[0]).PC_CHUYEN_CAN).toBe(300000);
-    const own = build({ setting: { overrides: { PC_CHUYEN_CAN: '150000' } } });
+    const own = build({
+      statuses: ok,
+      setting: { overrides: { PC_CHUYEN_CAN: '150000' } },
+    });
     await own.service.compute('p1');
     expect(values(own.created[0]).PC_CHUYEN_CAN).toBe(150000);
+  });
+
+  it('chuyên cần: N là mất; NP + ½ (0,5) quá 2 ngày là mất; L, B không tính', async () => {
+    const run = async (extra: string[]) => {
+      const { service, created } = build({
+        statuses: [...Array(18).fill('present'), ...extra],
+      });
+      await service.compute('p1');
+      return values(created[0]).PC_CHUYEN_CAN;
+    };
+    // 2 NP + lễ + nghỉ bù → vẫn đủ.
+    expect(
+      await run([
+        'paid_leave',
+        'paid_leave',
+        'holiday',
+        'holiday',
+        'compensatory_leave',
+      ]),
+    ).toBe(300000);
+    // 1 NP + 2 nửa buổi = 2 ngày → vẫn đủ.
+    expect(await run(['paid_leave', 'half', 'half'])).toBe(300000);
+    // 2 NP + 1 nửa buổi = 2,5 ngày → mất.
+    expect(await run(['paid_leave', 'paid_leave', 'half'])).toBe(0);
+    // 3 NP → mất.
+    expect(await run(['paid_leave', 'paid_leave', 'paid_leave'])).toBe(0);
+    // 1 NP + 1 N → mất.
+    expect(await run(['paid_leave', 'unpaid_leave'])).toBe(0);
   });
 
   it('chưa đặt ngày chính thức: = ngày bắt đầu làm + 30 ngày (công trước đó hưởng thử việc)', async () => {

@@ -102,6 +102,11 @@ export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
   { code: 'NGAY_NGHI_KHONG_PHEP', label: 'Số ngày nghỉ không phép (N)' },
   { code: 'NGAY_NGHI_BU', label: 'Số ngày nghỉ bù (B)' },
   {
+    code: 'DU_CHUYEN_CAN',
+    label:
+      'Đủ chuyên cần (1 = đủ, 0 = mất): không có N, và NP + nửa buổi (½ = 0,5) ≤ 2 ngày; L, B không tính',
+  },
+  {
     code: 'SO_LAO_DONG',
     label:
       'Số lao động trong Nhập doanh số của người đó (có file doanh số Sale: số LĐ trên 6 công trong file)',
@@ -192,6 +197,20 @@ const officialDateOf = (
     : null);
 
 /**
+ * Chuyên cần (user 2026-12-07): có ngày nghỉ không phép (N) là mất; nghỉ phép (NP) + nửa buổi
+ * (½ tính nghỉ 0,5 ngày) quá 2 ngày là mất; nghỉ lễ (L), nghỉ bù (B) không tính là nghỉ.
+ */
+export const MAX_LEAVE_DAYS_FOR_ATTENDANCE_BONUS = 2;
+const duChuyenCan = (a: Record<string, number>): 0 | 1 =>
+  (a.unpaid_leave ?? 0) > 0 ||
+  (a.paid_leave ?? 0) + (a.half ?? 0) * 0.5 >
+    MAX_LEAVE_DAYS_FOR_ATTENDANCE_BONUS
+    ? 0
+    : 1;
+/** Khoản bị mất khi không đủ chuyên cần — áp cả khi kế toán đặt mức riêng từng người. */
+const ATTENDANCE_BONUS_CODE = 'PC_CHUYEN_CAN';
+
+/**
  * Tính từng khoản của 1 phiếu theo thứ tự trong mẫu (khoản sau dùng được kết quả khoản
  * trước). Công thức ưu tiên: riêng người → mẫu → thành phần; không có = nhập tay.
  * Dùng chung cho tính bảng lương và xem trước mẫu.
@@ -239,6 +258,8 @@ export function calcLines(
       try {
         // Tiền làm tròn tới đồng.
         line.value = Math.round(evaluateFormula(formula, scope));
+        if (comp.code === ATTENDANCE_BONUS_CODE && scope.DU_CHUYEN_CAN === 0)
+          line.value = 0;
       } catch (e) {
         line.error = e instanceof Error ? e.message : 'Lỗi công thức';
       }
@@ -537,6 +558,7 @@ export class PayrollService {
       CONG_CHINH_THUC: standard,
       NGAY_NGHI_KHONG_PHEP: 0,
       NGAY_NGHI_BU: 0,
+      DU_CHUYEN_CAN: 1,
       SO_LAO_DONG: 6,
       SO_LD_CT: 4,
       SO_LD_TV: 2,
@@ -1054,6 +1076,7 @@ export class PayrollService {
         CONG_CHINH_THUC: a.official ?? 0,
         NGAY_NGHI_KHONG_PHEP: a.unpaid_leave ?? 0,
         NGAY_NGHI_BU: a.compensatory_leave ?? 0,
+        DU_CHUYEN_CAN: duChuyenCan(a),
         SO_LAO_DONG: s.count,
         SO_LD_CT: s.ct,
         SO_LD_TV: s.tv,
