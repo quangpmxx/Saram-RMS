@@ -904,7 +904,8 @@ function readManagerCommission(formula: string | undefined): { basis: ManagerBas
 }
 function writeManagerCommission(overrides: Record<string, string>, basis: ManagerBasis, amount: number) {
   const next = { ...overrides };
-  if (basis && amount > 0) next[MANAGER_CODE] = `${basis} * ${amount}`;
+  // Đã chọn "Tính trên" thì giữ lựa chọn kể cả khi chưa gõ tiền (= 0), để ô số tiền mở gõ được.
+  if (basis) next[MANAGER_CODE] = `${basis} * ${Math.max(0, amount)}`;
   else delete next[MANAGER_CODE];
   return next;
 }
