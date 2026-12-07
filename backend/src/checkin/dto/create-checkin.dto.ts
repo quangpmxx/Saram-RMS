@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsNumber,
   IsOptional,
   IsString,
@@ -40,4 +41,9 @@ export class CreateCheckinDto {
   @IsOptional()
   @Matches(/^[A-Za-z0-9-]{8,64}$/)
   device_id?: string;
+
+  /** Màn hình cảm ứng (2026-12-04): iPad đời mới báo mình là máy Mac — cần cờ này để không chặn nhầm. */
+  @IsOptional()
+  @IsBoolean()
+  is_touch?: boolean;
 }

@@ -2,7 +2,8 @@
 
 import { useCan } from "@/lib/capability-context";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Circle, Loader2, MapPin, ShieldCheck, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, Loader2, MapPin, ShieldCheck, RotateCcw, Smartphone } from "lucide-react";
+import { DeviceListModal } from "./device-list-modal";
 import { ApiError, clientApi } from "@/lib/api-client";
 import type {
   AccountRole,
@@ -90,6 +91,7 @@ export function CheckinManagementPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [showDevices, setShowDevices] = useState(false);
 
   const [resetTarget, setResetTarget] = useState<ResetTarget | null>(null);
   const [resetReason, setResetReason] = useState("");
@@ -303,6 +305,10 @@ export function CheckinManagementPanel({
                 ))}
               </Select>
             </Field>
+            <Button type="button" variant="outline" size="xs" className="ml-auto" onClick={() => setShowDevices(true)}>
+              <Smartphone className="h-3.5 w-3.5" strokeWidth={2} />
+              Thiết bị nhân viên
+            </Button>
           </div>
         </Card>
       </div>
@@ -484,6 +490,8 @@ export function CheckinManagementPanel({
           </div>
         )}
       </Card>
+
+      {showDevices && <DeviceListModal office={office} onClose={() => setShowDevices(false)} />}
 
       {resetTarget && (
         <Modal

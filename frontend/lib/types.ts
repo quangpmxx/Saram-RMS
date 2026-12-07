@@ -1246,3 +1246,18 @@ export interface RecruitmentTeamScope {
   can_see_all: boolean;
   teams: { id: string; name: string }[];
 }
+
+/** 1 điện thoại/máy tính bảng của 1 nhân viên (2026-12-04) — GET /checkin/devices. */
+export interface AccountDeviceItem {
+  id: string;
+  account_id: string;
+  full_name: string;
+  device_id: string;
+  device: string;
+  operating_system: string | null;
+  browser: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  /** Tên các tài khoản khác cũng đã mở app trên đúng máy này. */
+  shared_with: string[];
+}

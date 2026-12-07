@@ -21,13 +21,15 @@ import { UpdateCompanyLocationDto } from './dto/update-company-location.dto';
 import { DEFAULT_OFFICE, type Office } from '../common/constants/office';
 import { ListCheckinQueryDto } from './dto/list-checkin-query.dto';
 import {
+  AccountDeviceListItemDto,
   CheckinListResponseDto,
   CheckinRecordResponseDto,
   CheckinStatusResponseDto,
   CompanyLocationResponseDto,
   WorkTimeResponseDto,
 } from './dto/checkin-response.dto';
-import { parseUserAgent } from './user-agent.util';
+import { parseUserAgent, resolveMobileDevice } from './user-agent.util';
+import { ReportDeviceDto } from './dto/report-device.dto';
 
 const TIMEZONE = 'Asia/Ho_Chi_Minh';
 
@@ -292,6 +294,24 @@ export class CheckinService {
       );
     }
 
+    // Chỉ chấm công bằng điện thoại/máy tính bảng (2026-12-04) — chặn kiểu
+    // điện thoại chấm cho mình, máy tính ở văn phòng chấm hộ người khác.
+    const mobileDevice = resolveMobileDevice(
+      parseUserAgent(userAgent),
+      dto.is_touch,
+    );
+    if (!mobileDevice) {
+      await this.auditLog.log({
+        accountId: currentUser.id,
+        actionType: 'reject',
+        entityType: 'checkin_record',
+        newValue: 'Từ chối: Check in bằng máy tính',
+      });
+      throw new ForbiddenException(
+        'Chỉ chấm công được bằng điện thoại hoặc máy tính bảng',
+      );
+    }
+
     // Mỗi văn phòng một vị trí (2026-11-12): so với vị trí văn phòng của chính người check in.
     const companyLocation = await this.findOwnOfficeLocation(currentUser.id);
     if (!companyLocation) {
@@ -366,6 +386,13 @@ export class CheckinService {
           browser: parsedUa.browser,
         },
       });
+
+      if (dto.device_id) {
+        await this.recordDevice(currentUser.id, dto.device_id, mobileDevice, {
+          userAgent,
+          requestIp,
+        });
+      }
 
       // Mục 9: ghi log "Check in thành công".
       await this.auditLog.log({
@@ -537,6 +564,96 @@ export class CheckinService {
       select: { teamId: true },
     });
     return !!account?.teamId && teamIds.includes(account.teamId);
+  }
+
+  /**
+   * Máy đang mở app (2026-12-04): điện thoại/máy tính bảng → ghi vào danh sách
+   * thiết bị của người này (lần đầu thì thêm mới, các lần sau chỉ cập nhật
+   * lần cuối). Máy tính bỏ qua.
+   */
+  async reportDevice(
+    dto: ReportDeviceDto,
+    currentUser: AuthenticatedUser,
+    requestIp: string | undefined,
+    userAgent: string | undefined,
+  ): Promise<{ recorded: boolean }> {
+    const mobileDevice = resolveMobileDevice(
+      parseUserAgent(userAgent),
+      dto.is_touch,
+    );
+    if (!mobileDevice) return { recorded: false };
+    await this.recordDevice(currentUser.id, dto.device_id, mobileDevice, {
+      userAgent,
+      requestIp,
+    });
+    return { recorded: true };
+  }
+
+  private async recordDevice(
+    accountId: string,
+    deviceId: string,
+    device: string,
+    info: {
+      userAgent: string | undefined;
+      requestIp: string | undefined;
+    },
+  ): Promise<void> {
+    const parsed = parseUserAgent(info.userAgent);
+    const data = {
+      device,
+      operatingSystem: device === 'iPad' ? 'iPadOS' : parsed.operatingSystem,
+      browser: parsed.browser,
+      userAgent: info.userAgent?.slice(0, 500) ?? null,
+      lastIp: info.requestIp ?? null,
+      lastSeenAt: new Date(),
+    };
+    try {
+      await this.prisma.accountDevice.upsert({
+        where: { accountId_deviceId: { accountId, deviceId } },
+        create: { accountId, deviceId, ...data },
+        update: data,
+      });
+    } catch (error) {
+      // Ghi danh sách máy hỏng không được chặn việc chấm công.
+      this.logger.warn(`Không ghi được thiết bị: ${String(error)}`);
+    }
+  }
+
+  /** Danh sách điện thoại/máy tính bảng theo nhân viên (2026-12-04) — quyền checkin.manage. */
+  async listDevices(
+    currentUser: AuthenticatedUser,
+    office?: Office,
+  ): Promise<AccountDeviceListItemDto[]> {
+    if (!can(currentUser, 'checkin.manage')) {
+      throw new ForbiddenException('Bạn không có quyền xem thiết bị');
+    }
+    const devices = await this.prisma.accountDevice.findMany({
+      where: office ? { account: { office } } : {},
+      include: { account: { select: { fullName: true } } },
+      orderBy: [{ account: { fullName: 'asc' } }, { firstSeenAt: 'asc' }],
+    });
+    // Một máy dùng cho nhiều tài khoản = nghi chấm hộ.
+    const accountsByDevice = new Map<string, string[]>();
+    for (const d of devices) {
+      accountsByDevice.set(d.deviceId, [
+        ...(accountsByDevice.get(d.deviceId) ?? []),
+        d.account.fullName,
+      ]);
+    }
+    return devices.map((d) => ({
+      id: d.id,
+      account_id: d.accountId,
+      full_name: d.account.fullName,
+      device_id: d.deviceId,
+      device: d.device,
+      operating_system: d.operatingSystem,
+      browser: d.browser,
+      first_seen_at: d.firstSeenAt.toISOString(),
+      last_seen_at: d.lastSeenAt.toISOString(),
+      shared_with: (accountsByDevice.get(d.deviceId) ?? []).filter(
+        (name) => name !== d.account.fullName,
+      ),
+    }));
   }
 
   /** Giờ đi làm của 1 văn phòng (2026-11-30) — quyền checkin.manage. */

@@ -45,3 +45,18 @@ export function parseUserAgent(userAgent: string | undefined): ParsedUserAgent {
 
   return { device, operatingSystem, browser };
 }
+
+/**
+ * Điện thoại/máy tính bảng (2026-12-04): chỉ những máy này được Check in.
+ * iPad từ iPadOS 13 gửi User-Agent giống máy Mac → tin thêm cờ cảm ứng
+ * trình duyệt gửi lên (máy Mac thật không có màn hình cảm ứng).
+ * Trả null = máy tính.
+ */
+export function resolveMobileDevice(
+  parsed: ParsedUserAgent,
+  isTouch: boolean | undefined,
+): string | null {
+  if (parsed.device !== 'Máy tính') return parsed.device;
+  if (parsed.operatingSystem === 'macOS' && isTouch) return 'iPad';
+  return null;
+}

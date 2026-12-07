@@ -7,6 +7,10 @@ import { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
 
 const CHROME_WINDOWS_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const ANDROID_UA =
+  'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const MAC_SAFARI_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 
 describe('CheckinService (Phase 1+2+3+4)', () => {
   let service: CheckinService;
@@ -26,6 +30,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
     };
     attendanceRecord: { createMany: jest.Mock; deleteMany: jest.Mock };
     dutyRoster: { findUnique: jest.Mock };
+    accountDevice: { upsert: jest.Mock; findMany: jest.Mock };
   };
   let auditLog: { log: jest.Mock };
 
@@ -92,6 +97,10 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       dutyRoster: { findUnique: jest.fn().mockResolvedValue(null) },
+      accountDevice: {
+        upsert: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
     };
     auditLog = { log: jest.fn().mockResolvedValue(undefined) };
 
@@ -134,14 +143,14 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       createDto({ latitude: 10.0001, longitude: 106.0001 }),
       sale,
       '203.0.113.5',
-      CHROME_WINDOWS_UA,
+      ANDROID_UA,
     );
 
     expect(result.status).toBe('valid');
     expect(result.ip_address).toBe('203.0.113.5');
-    expect(result.operating_system).toBe('Windows');
+    expect(result.operating_system).toBe('Android');
     expect(result.browser).toBe('Chrome 126.0.0.0');
-    expect(result.user_agent).toBe(CHROME_WINDOWS_UA);
+    expect(result.user_agent).toBe(ANDROID_UA);
   });
 
   it('lưu mã thiết bị trình duyệt gửi lên (bắt trùng thiết bị thay cho trùng IP, 2026-11-30)', async () => {
@@ -156,7 +165,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       },
       sale,
       '203.0.113.5',
-      CHROME_WINDOWS_UA,
+      ANDROID_UA,
     );
 
     expect(result.device_id).toBe('dev-abc12345');
@@ -168,7 +177,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
         Promise.resolve({ id: 'rec-a', ...data, createdAt: NOW }),
       );
     const checkinNow = (dto = createDto()) =>
-      service.checkin(dto, sale, '1.1.1.1', CHROME_WINDOWS_UA);
+      service.checkin(dto, sale, '1.1.1.1', ANDROID_UA);
 
     it('hợp lệ + đúng giờ -> tự tick 1 công vào bảng thủ công (không ghi đè ô có sẵn)', async () => {
       echoCreate();
@@ -321,7 +330,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       createDto({ latitude: 10.005, longitude: 106.005 }),
       sale,
       '203.0.113.5',
-      CHROME_WINDOWS_UA,
+      ANDROID_UA,
     );
 
     expect(result.status).toBe('outside_company');
@@ -337,32 +346,151 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       createDto({ latitude: 10.0001, longitude: 106.0001, accuracy: 150 }),
       sale,
       '203.0.113.5',
-      CHROME_WINDOWS_UA,
+      ANDROID_UA,
     );
 
     expect(result.status).toBe('needs_verification');
   });
 
-  it('4) THIẾU User-Agent -> "needs_verification" dù accuracy tốt và trong bán kính (Mục 9: "thiếu thông tin thiết bị")', async () => {
-    prisma.checkinRecord.create.mockImplementation(({ data }) =>
-      Promise.resolve({ id: 'rec-4', ...data, createdAt: NOW }),
-    );
+  it('4) THIẾU User-Agent -> chặn (không xác định được là điện thoại, 2026-12-04)', async () => {
+    await expect(
+      service.checkin(createDto(), sale, '203.0.113.5', undefined),
+    ).rejects.toThrow('Chỉ chấm công được bằng điện thoại hoặc máy tính bảng');
+    expect(prisma.checkinRecord.create).not.toHaveBeenCalled();
+  });
 
-    const result = await service.checkin(
-      createDto({ latitude: 10.0001, longitude: 106.0001 }),
-      sale,
-      '203.0.113.5',
-      undefined,
-    );
+  describe('Chỉ chấm công bằng điện thoại + danh sách thiết bị (2026-12-04)', () => {
+    const echoCreate = () =>
+      prisma.checkinRecord.create.mockImplementation(({ data }) =>
+        Promise.resolve({ id: 'rec-d', ...data, createdAt: NOW }),
+      );
 
-    expect(result.status).toBe('needs_verification');
+    it('máy tính Windows -> chặn, ghi log từ chối', async () => {
+      await expect(
+        service.checkin(createDto(), sale, '1.1.1.1', CHROME_WINDOWS_UA),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.checkinRecord.create).not.toHaveBeenCalled();
+      expect(auditLog.log).toHaveBeenCalledWith(
+        expect.objectContaining({ actionType: 'reject' }),
+      );
+    });
+
+    it('máy Mac không cảm ứng -> chặn; có cảm ứng (iPad) -> cho chấm, ghi máy là iPad', async () => {
+      await expect(
+        service.checkin(createDto(), sale, '1.1.1.1', MAC_SAFARI_UA),
+      ).rejects.toThrow(ForbiddenException);
+
+      echoCreate();
+      await service.checkin(
+        { ...createDto(), device_id: 'dev-ipad1234', is_touch: true },
+        sale,
+        '1.1.1.1',
+        MAC_SAFARI_UA,
+      );
+      expect(prisma.accountDevice.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            accountId_deviceId: {
+              accountId: 'sale-1',
+              deviceId: 'dev-ipad1234',
+            },
+          },
+          create: expect.objectContaining({
+            device: 'iPad',
+            operatingSystem: 'iPadOS',
+          }),
+        }),
+      );
+    });
+
+    it('check in bằng điện thoại -> ghi mã máy vào danh sách', async () => {
+      echoCreate();
+      await service.checkin(
+        { ...createDto(), device_id: 'dev-phone123' },
+        sale,
+        '1.1.1.1',
+        ANDROID_UA,
+      );
+      expect(prisma.accountDevice.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            accountId: 'sale-1',
+            deviceId: 'dev-phone123',
+            device: 'Điện thoại Android',
+          }),
+        }),
+      );
+    });
+
+    it('ghi thiết bị lỗi -> vẫn chấm công được', async () => {
+      echoCreate();
+      prisma.accountDevice.upsert.mockRejectedValue(new Error('db down'));
+      const result = await service.checkin(
+        { ...createDto(), device_id: 'dev-phone123' },
+        sale,
+        '1.1.1.1',
+        ANDROID_UA,
+      );
+      expect(result.id).toBe('rec-d');
+    });
+
+    it('reportDevice: máy tính bỏ qua, điện thoại ghi nhận', async () => {
+      await expect(
+        service.reportDevice(
+          { device_id: 'dev-pc123456' },
+          sale,
+          '1.1.1.1',
+          CHROME_WINDOWS_UA,
+        ),
+      ).resolves.toEqual({ recorded: false });
+      expect(prisma.accountDevice.upsert).not.toHaveBeenCalled();
+
+      await expect(
+        service.reportDevice(
+          { device_id: 'dev-phone123' },
+          sale,
+          '1.1.1.1',
+          ANDROID_UA,
+        ),
+      ).resolves.toEqual({ recorded: true });
+      expect(prisma.accountDevice.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('listDevices: chỉ người có quyền checkin.manage; báo máy dùng chung nhiều tài khoản', async () => {
+      await expect(service.listDevices(sale)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      const row = (accountId: string, fullName: string, deviceId: string) => ({
+        id: `${accountId}-${deviceId}`,
+        accountId,
+        deviceId,
+        device: 'iPhone',
+        operatingSystem: 'iOS',
+        browser: 'Safari 17.0',
+        firstSeenAt: NOW,
+        lastSeenAt: NOW,
+        account: { fullName },
+      });
+      prisma.accountDevice.findMany.mockResolvedValue([
+        row('a', 'Nguyễn A', 'dev-1'),
+        row('a', 'Nguyễn A', 'dev-2'),
+        row('b', 'Trần B', 'dev-2'),
+      ]);
+      const list = await service.listDevices(admin);
+      expect(list.map((d) => d.shared_with)).toEqual([
+        [],
+        ['Trần B'],
+        ['Nguyễn A'],
+      ]);
+    });
   });
 
   it('5) Chưa cấu hình vị trí công ty -> chặn Check in', async () => {
     prisma.companyLocationConfig.findFirst.mockResolvedValue(null);
 
     await expect(
-      service.checkin(createDto(), sale, '1.2.3.4', CHROME_WINDOWS_UA),
+      service.checkin(createDto(), sale, '1.2.3.4', ANDROID_UA),
     ).rejects.toThrow('Quản trị viên chưa thiết lập vị trí văn phòng của bạn');
   });
 
@@ -371,7 +499,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
     prisma.companyLocationConfig.findFirst.mockResolvedValue(null);
 
     await expect(
-      service.checkin(createDto(), sale, '1.2.3.4', CHROME_WINDOWS_UA),
+      service.checkin(createDto(), sale, '1.2.3.4', ANDROID_UA),
     ).rejects.toThrow('Quản trị viên chưa thiết lập vị trí văn phòng của bạn');
     expect(prisma.companyLocationConfig.findFirst).toHaveBeenCalledWith({
       where: { office: 'bac_ninh' },
@@ -383,7 +511,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
     prisma.companyLocationConfig.findFirst.mockResolvedValue(null);
 
     await expect(
-      service.checkin(createDto(), sale, '1.2.3.4', CHROME_WINDOWS_UA),
+      service.checkin(createDto(), sale, '1.2.3.4', ANDROID_UA),
     ).rejects.toThrow();
     expect(prisma.companyLocationConfig.findFirst).toHaveBeenCalledWith({
       where: { office: 'hanoi' },
@@ -392,7 +520,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
 
   it('6) Admin không được Check in', async () => {
     await expect(
-      service.checkin(createDto(), admin, '1.2.3.4', CHROME_WINDOWS_UA),
+      service.checkin(createDto(), admin, '1.2.3.4', ANDROID_UA),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -402,7 +530,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
         createDto(),
         { id: 'mgr-1', role: 'manager', sessionId: 's' },
         '1.2.3.4',
-        CHROME_WINDOWS_UA,
+        ANDROID_UA,
       ),
     ).rejects.toThrow(ForbiddenException);
   });
@@ -420,7 +548,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
           createDto(),
           { id: `${role}-1`, role, sessionId: 's' },
           '1.2.3.4',
-          CHROME_WINDOWS_UA,
+          ANDROID_UA,
         ),
       ).rejects.toThrow(
         'Quản trị viên chưa thiết lập vị trí văn phòng của bạn',
@@ -437,7 +565,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
     });
 
     await expect(
-      service.checkin(createDto(), sale, '1.2.3.4', CHROME_WINDOWS_UA),
+      service.checkin(createDto(), sale, '1.2.3.4', ANDROID_UA),
     ).rejects.toThrow('Bạn đã Check in hôm nay rồi');
     expect(prisma.checkinRecord.create).not.toHaveBeenCalled();
     expect(auditLog.log).toHaveBeenCalledWith(
@@ -457,7 +585,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
       createDto({ latitude: 10.0001, longitude: 106.0001 }),
       sale,
       '1.2.3.4',
-      CHROME_WINDOWS_UA,
+      ANDROID_UA,
     );
 
     expect(auditLog.log).toHaveBeenCalledWith(
@@ -761,7 +889,7 @@ describe('CheckinService (Phase 1+2+3+4)', () => {
         createDto({ latitude: 10.0001, longitude: 106.0001 }),
         sale,
         '1.2.3.4',
-        CHROME_WINDOWS_UA,
+        ANDROID_UA,
       );
 
       expect(result.id).toBe('rec-new-after-reset');

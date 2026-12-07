@@ -13,26 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/form";
 import { useSetPageTitle } from "@/lib/page-title-context";
 import { useToast } from "@/lib/toast-context";
-
-/**
- * Mã thiết bị (2026-11-30): IP công cộng trùng cho mọi máy chung wifi nên không
- * dùng bắt check in hộ được. Trình duyệt tự tạo 1 mã ngẫu nhiên và nhớ lại
- * (giữ cả khi đăng xuất/đổi tài khoản) — 2 người cùng mã trong 1 ngày = nghi check in hộ.
- */
-const DEVICE_ID_KEY = "saram_device_id";
-function getDeviceId(): string | undefined {
-  try {
-    let id = localStorage.getItem(DEVICE_ID_KEY);
-    if (!id || !/^[A-Za-z0-9-]{8,64}$/.test(id)) {
-      id = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-      localStorage.setItem(DEVICE_ID_KEY, id);
-    }
-    return id;
-  } catch {
-    return undefined;
-  }
-}
-
+import { getDeviceId, isMobileClient, isTouchDevice } from "@/lib/device-info";
 function formatDate(date: Date): string {
   return date.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 }
@@ -113,9 +94,15 @@ export function CheckinClient({ user }: { user: Account }) {
     return () => clearInterval(interval);
   }, [serverOffsetMs]);
 
+  // Chỉ chấm công bằng điện thoại/máy tính bảng (2026-12-04). null = chưa biết (lúc dựng trang ở máy chủ).
+  const [isMobile, setIsMobile] = useState<boolean | null>(null);
+  useEffect(() => {
+    queueMicrotask(() => setIsMobile(isMobileClient()));
+  }, []);
+
   const checkedInRecord = status?.today_record ?? null;
   const companyConfigured = status?.company_location_configured ?? false;
-  const canAttemptGps = !loadingStatus && !statusError && !checkedInRecord && companyConfigured;
+  const canAttemptGps = !loadingStatus && !statusError && !checkedInRecord && companyConfigured && isMobile === true;
 
   // Mục 3, yêu cầu người dùng: "Khi mở trang: Yêu cầu quyền truy cập GPS...
   // dùng chế độ độ chính xác cao" — tự động xin quyền ngay khi đủ điều
@@ -193,6 +180,7 @@ export function CheckinClient({ user }: { user: Account }) {
           accuracy: coords.accuracy,
           resolved_address: resolvedAddress ?? undefined,
           device_id: getDeviceId(),
+          is_touch: isTouchDevice(),
         }),
       });
       setStatus((prev) => ({
@@ -254,6 +242,12 @@ export function CheckinClient({ user }: { user: Account }) {
               <p className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_META[checkedInRecord.status].bg} ${STATUS_META[checkedInRecord.status].text}`}>
                 {STATUS_META[checkedInRecord.status].label}
               </p>
+            </div>
+          ) : isMobile === false ? (
+            <div className="flex w-full flex-col items-center gap-2 rounded-xl bg-amber-50 px-4 py-5 text-amber-700">
+              <AlertTriangle className="h-6 w-6" strokeWidth={2} />
+              <p className="font-medium">Chỉ chấm công được bằng điện thoại hoặc máy tính bảng</p>
+              <p className="text-sm">Vui lòng mở app trên điện thoại của bạn để Check in.</p>
             </div>
           ) : !companyConfigured ? (
             <div className="flex w-full flex-col items-center gap-2 rounded-xl bg-amber-50 py-5 text-amber-700">

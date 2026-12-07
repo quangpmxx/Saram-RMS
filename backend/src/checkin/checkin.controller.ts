@@ -23,6 +23,7 @@ import {
 } from './dto/list-checkin-query.dto';
 import { ResetCheckinDto } from './dto/reset-checkin.dto';
 import { UpdateCheckinNoteDto } from './dto/update-checkin-note.dto';
+import { ReportDeviceDto } from './dto/report-device.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
 
@@ -60,6 +61,31 @@ export class CheckinController {
       req.ip,
       req.headers['user-agent'],
     );
+  }
+
+  /** Máy đang mở app (2026-12-04) — điện thoại/máy tính bảng ghi vào danh sách thiết bị. */
+  @Post('devices/seen')
+  @HttpCode(HttpStatus.OK)
+  reportDevice(
+    @Body() dto: ReportDeviceDto,
+    @Req() req: Request,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.checkinService.reportDevice(
+      dto,
+      user,
+      req.ip,
+      req.headers['user-agent'],
+    );
+  }
+
+  /** Danh sách thiết bị theo nhân viên (2026-12-04) — quyền checkin.manage. */
+  @Get('devices')
+  listDevices(
+    @Query() query: OfficeQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.checkinService.listDevices(user, query.office);
   }
 
   /** Mục 11, yêu cầu người dùng: "trang quản lý Check in" — lọc theo ngày/nhóm/nhân viên/trạng thái. */

@@ -312,6 +312,7 @@ model Account {
 
   // Dự án phụ — nâng cấp toàn diện: quan hệ ngược từ CheckinRecord (Check in GPS, Phase 1)
   checkinRecords                CheckinRecord[]         @relation("CheckinRecordAccount")
+  devices                       AccountDevice[]
   // Dự án phụ — nâng cấp toàn diện: quan hệ ngược Admin đã Reset (Check in GPS, Phase 4)
   voidedCheckinRecords          CheckinRecord[]         @relation("CheckinRecordVoidedBy")
   // Dự án phụ — nâng cấp toàn diện: quan hệ ngược từ CompanyLocationConfig (Check in GPS, Phase 2)
@@ -1431,6 +1432,30 @@ model CheckinRecord {
   @@index([attendanceDate])
   @@index([accountId])
   @@map("checkin_records")
+}
+
+/// Danh sách điện thoại/máy tính bảng của từng nhân viên (2026-12-04): máy nào
+/// mở app bằng tài khoản lần đầu thì ghi nhận là máy của người đó. Một máy =
+/// một mã thiết bị trình duyệt tự tạo (localStorage), nên xoá dữ liệu trình
+/// duyệt/đổi trình duyệt sẽ hiện thành máy mới. Không ghi máy tính.
+model AccountDevice {
+  id              String   @id @default(uuid()) @db.Uuid
+  accountId       String   @map("account_id") @db.Uuid
+  deviceId        String   @map("device_id") @db.VarChar(64)
+  /// "iPhone" / "iPad" / "Điện thoại Android" / "Máy tính bảng Android"
+  device          String   @db.VarChar(50)
+  operatingSystem String?  @map("operating_system") @db.VarChar(50)
+  browser         String?  @db.VarChar(50)
+  userAgent       String?  @map("user_agent") @db.VarChar(500)
+  lastIp          String?  @map("last_ip") @db.VarChar(64)
+  firstSeenAt     DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt      DateTime @default(now()) @map("last_seen_at")
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, deviceId])
+  @@index([deviceId])
+  @@map("account_devices")
 }
 
 enum CheckinStatus {

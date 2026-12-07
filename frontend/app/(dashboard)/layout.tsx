@@ -14,6 +14,7 @@ import { UserMenu } from "@/components/user-menu";
 import { NotificationBell } from "@/components/notification-bell";
 import { SendNotificationButton } from "@/components/send-notification-button";
 import { ClockInButton } from "@/components/clock-in-button";
+import { DeviceReporter } from "@/components/device-reporter";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { PageTitleProvider, PageTitleSlot } from "@/lib/page-title-context";
 import { ToastProvider, ToastSlot } from "@/lib/toast-context";
@@ -88,6 +89,8 @@ export default async function DashboardLayout({
           <Suspense fallback={null}>
             <NavigationTracker />
           </Suspense>
+          {/* Ghi điện thoại/máy tính bảng nhân viên đang dùng vào danh sách thiết bị. */}
+          <DeviceReporter userId={user.id} />
           {/* Tắt trình duyệt rồi mở lại → đăng xuất, bắt đăng nhập lại. */}
           {/*
             Sidebar cố định (yêu cầu tinh chỉnh trang đăng nhập/giao diện):
