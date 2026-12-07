@@ -889,6 +889,26 @@ export function TemplatesPanel({ canEdit }: { canEdit: boolean }) {
 
 // ── Mức lương nhân viên ───────────────────────────────────────────────────────
 
+/**
+ * Hoa hồng Leader / Quản lý (2026-12-07): điền số tiền mỗi lao động + tính trên cả nhóm hay
+ * toàn văn phòng; phần mềm tự viết công thức riêng `SO_LD_TEAM * mức` / `SO_LD_TOAN_BO * mức`
+ * vào khoản HOA_HONG_QUAN_LY của người đó.
+ */
+const MANAGER_CODE = "HOA_HONG_QUAN_LY";
+type ManagerBasis = "" | "SO_LD_TEAM" | "SO_LD_TOAN_BO";
+function readManagerCommission(formula: string | undefined): { basis: ManagerBasis; amount: number; custom: boolean } {
+  const f = (formula ?? "").trim();
+  if (!f || f === "0") return { basis: "", amount: 0, custom: false };
+  const m = /^(SO_LD_TEAM|SO_LD_TOAN_BO)\s*\*\s*(\d+)$/.exec(f);
+  return m ? { basis: m[1] as ManagerBasis, amount: Number(m[2]), custom: false } : { basis: "", amount: 0, custom: true };
+}
+function writeManagerCommission(overrides: Record<string, string>, basis: ManagerBasis, amount: number) {
+  const next = { ...overrides };
+  if (basis && amount > 0) next[MANAGER_CODE] = `${basis} * ${amount}`;
+  else delete next[MANAGER_CODE];
+  return next;
+}
+
 type SettingDraft = {
   row: PayrollAccountSetting;
   base: string;
@@ -907,6 +927,7 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
   const [components, setComponents] = useState<PayrollComponent[]>([]);
   const [keyword, setKeyword] = useState("");
   const [office, setOffice] = useState<Office | "">("hanoi");
+  const [role, setRole] = useState<AccountRole | "">("");
   const [draft, setDraft] = useState<SettingDraft | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -929,6 +950,35 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
     templates.find((t) => t.id === row.template_id) ??
     templates.find((t) => t.roles.includes(row.role)) ??
     templates.find((t) => t.is_default);
+
+  /** Đặt cùng 1 lương cơ bản cho mọi người đang hiện (theo bộ lọc VP / vị trí / tên). */
+  async function bulkBase() {
+    const input = window.prompt(
+      `Lương cơ bản (đ/tháng) cho ${shown.length} người đang hiện trong danh sách:`,
+      "7.000.000",
+    );
+    if (input === null) return;
+    const amount = parseMoney(input);
+    if (!amount) {
+      toast.error("Số tiền không hợp lệ");
+      return;
+    }
+    setSaving(true);
+    try {
+      await payrollApi.bulkBaseSalary(
+        shown.map((r) => r.account_id),
+        amount,
+      );
+      toast.success(
+        `Đã đặt lương cơ bản ${formatMoney(amount)} cho ${shown.length} người — bấm “Tính lại” ở bảng lương nháp để cập nhật`,
+      );
+      await load();
+    } catch (e) {
+      toast.error(errText(e, "Không lưu được"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     if (!draft) return;
@@ -958,6 +1008,7 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
   const shown = rows.filter(
     (r) =>
       (!office || r.office === office) &&
+      (!role || r.role === role) &&
       (!kw || r.full_name.toLowerCase().includes(kw)),
   );
   const draftTemplate = draft
@@ -988,6 +1039,30 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
             </option>
           ))}
         </Select>
+        <Select
+          uiSize="sm"
+          className="w-40"
+          value={role}
+          onChange={(e) => setRole(e.target.value as AccountRole | "")}
+        >
+          <option value="">Tất cả vị trí</option>
+          {[...new Set(rows.map((r) => r.role))].map((r) => (
+            <option key={r} value={r}>
+              {ACCOUNT_ROLE_LABEL[r]}
+            </option>
+          ))}
+        </Select>
+        {canEdit && shown.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            disabled={saving}
+            onClick={() => void bulkBase()}
+          >
+            Đặt lương cơ bản cho {shown.length} người đang hiện
+          </Button>
+        )}
       </div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
         <table className="w-full min-w-[760px]">
@@ -1210,6 +1285,58 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
                 ))}
               </Select>
             </Field>
+            {(() => {
+              const mc = readManagerCommission(draft.overrides[MANAGER_CODE]);
+              const set = (basis: ManagerBasis, amount: number) =>
+                setDraft({
+                  ...draft,
+                  overrides: writeManagerCommission(draft.overrides, basis, amount),
+                });
+              return (
+                <div className="rounded-lg border border-slate-200 p-3">
+                  <div className="mb-2 text-sm font-medium text-slate-700">
+                    Hoa hồng Leader / Quản lý
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Tính trên">
+                      <Select
+                        value={mc.basis}
+                        onChange={(e) =>
+                          set(
+                            e.target.value as ManagerBasis,
+                            mc.amount ||
+                              (e.target.value === "SO_LD_TEAM" ? 30000 : 0),
+                          )
+                        }
+                      >
+                        <option value="">Không nhận</option>
+                        <option value="SO_LD_TEAM">
+                          Số LĐ cả nhóm (Leader)
+                        </option>
+                        <option value="SO_LD_TOAN_BO">
+                          Số LĐ toàn văn phòng (Quản lý)
+                        </option>
+                      </Select>
+                    </Field>
+                    <Field label="Mỗi lao động (đ)">
+                      <Input
+                        inputMode="numeric"
+                        disabled={!mc.basis}
+                        value={mc.amount ? formatMoney(mc.amount) : ""}
+                        onChange={(e) =>
+                          set(mc.basis, parseMoney(e.target.value))
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    {mc.custom
+                      ? `Đang dùng công thức tự gõ: ${draft.overrides[MANAGER_CODE]} — chọn ở đây sẽ thay công thức đó.`
+                      : "Lao động trên 6 công trong file doanh số Sale (hoặc trang Nhập doanh số)."}
+                  </p>
+                </div>
+              );
+            })()}
             <div>
               <div className="mb-1 text-sm font-medium text-slate-700">
                 Công thức riêng của người này

@@ -255,3 +255,16 @@ export class SaveSalesImportDto {
   @Type(() => SalesImportGroupDto)
   groups: SalesImportGroupDto[];
 }
+
+/** POST /payroll/account-settings/bulk-base-salary — đặt lương cơ bản cho nhiều người (2026-12-07). */
+export class BulkBaseSalaryDto {
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  account_ids: string[];
+
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  base_salary: number;
+}

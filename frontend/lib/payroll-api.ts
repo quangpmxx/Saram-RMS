@@ -185,6 +185,8 @@ export const payrollApi = {
   previewSavedTemplate: (id: string, accountId?: string) =>
     clientApi<TemplatePreview>(`/payroll/templates/${id}/preview${accountId ? `?account_id=${accountId}` : ""}`),
   accountSettings: () => clientApi<PayrollAccountSetting[]>("/payroll/account-settings"),
+  bulkBaseSalary: (accountIds: string[], baseSalary: number) =>
+    send<{ updated: number }>("/payroll/account-settings/bulk-base-salary", "POST", { account_ids: accountIds, base_salary: baseSalary }),
   saveAccountSetting: (
     accountId: string,
     body: Pick<

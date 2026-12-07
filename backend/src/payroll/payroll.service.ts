@@ -16,6 +16,7 @@ import { DEFAULT_COMPONENTS } from './payroll-presets';
 import { LatePenaltyService } from '../late-penalty/late-penalty.service';
 import { DEFAULT_OFFICE, OFFICE_LABEL } from '../common/constants/office';
 import type {
+  BulkBaseSalaryDto,
   CreatePayrollDto,
   RespondSlipDto,
   SaveCommissionRatesDto,
@@ -694,6 +695,21 @@ export class PayrollService {
       update: data,
     });
     return { ok: true };
+  }
+
+  /** Đặt cùng 1 lương cơ bản cho nhiều người (vd mọi Sale VP Hà Nội = 7.000.000), giữ các cài đặt khác. */
+  async bulkBaseSalary(dto: BulkBaseSalaryDto) {
+    const ids = [...new Set(dto.account_ids)];
+    await this.prisma.$transaction(
+      ids.map((accountId) =>
+        this.prisma.payrollAccountSetting.upsert({
+          where: { accountId },
+          create: { accountId, baseSalary: dto.base_salary, overrides: {} },
+          update: { baseSalary: dto.base_salary },
+        }),
+      ),
+    );
+    return { updated: ids.length };
   }
 
   // ── Mức hoa hồng theo công ty ───────────────────────────────────────────────

@@ -425,3 +425,20 @@ describe('PayrollService — chặn xoá gây lỗi bảng lương', () => {
     expect(ok.prisma.payrollComponent.delete).toHaveBeenCalled();
   });
 });
+
+describe('PayrollService.bulkBaseSalary', () => {
+  it('đặt cùng lương cơ bản cho nhiều người, chỉ đổi lương cơ bản (giữ cài đặt khác)', async () => {
+    const upsert = jest.fn((a) => a);
+    const prisma: any = {
+      payrollAccountSetting: { upsert },
+      $transaction: jest.fn().mockResolvedValue([]),
+    };
+    const res = await new PayrollService(prisma, {} as never).bulkBaseSalary({
+      account_ids: ['a1', 'a2', 'a1'],
+      base_salary: 7000000,
+    });
+    expect(res).toEqual({ updated: 2 });
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(upsert.mock.calls[0][0].update).toEqual({ baseSalary: 7000000 });
+  });
+});

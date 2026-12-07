@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interfa
 import { PAYROLL_VARIABLES, PayrollService } from './payroll.service';
 import { PayrollDemoService } from './payroll-demo.service';
 import {
+  BulkBaseSalaryDto,
   CreatePayrollDto,
   PayrollStatusDto,
   PreviewQueryDto,
@@ -118,6 +119,10 @@ export class PayrollController {
   @Get('account-settings')
   listAccountSettings() {
     return this.service.listAccountSettings();
+  }
+  @Post('account-settings/bulk-base-salary')
+  bulkBaseSalary(@Body() dto: BulkBaseSalaryDto) {
+    return this.service.bulkBaseSalary(dto);
   }
   @Put('account-settings/:accountId')
   saveAccountSetting(
