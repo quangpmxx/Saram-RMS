@@ -990,6 +990,13 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
                 <td className={`${tdClass} text-right tabular-nums`}>
                   {row.base_salary ? (
                     formatMoney(row.base_salary)
+                  ) : row.default_base_salary ? (
+                    <span
+                      className="text-slate-400"
+                      title="Chưa đặt riêng — dùng mức mặc định của vị trí"
+                    >
+                      {formatMoney(row.default_base_salary)} (mặc định)
+                    </span>
                   ) : (
                     <span className="text-slate-300">chưa đặt</span>
                   )}
@@ -1062,6 +1069,11 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
               <Field label="Lương cơ bản (đ/tháng)">
                 <Input
                   inputMode="numeric"
+                  placeholder={
+                    draft.row.default_base_salary
+                      ? `Mặc định ${formatMoney(draft.row.default_base_salary)}`
+                      : undefined
+                  }
                   value={draft.base}
                   onChange={(e) =>
                     setDraft({

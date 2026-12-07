@@ -31,6 +31,18 @@ import { guessAccount, normalizeText, parseSalesFile } from './sales-import';
 const DEFAULT_RATE_CT = 100_000;
 const DEFAULT_RATE_TV = 70_000;
 
+/**
+ * Lương cơ bản mặc định theo vị trí (user 2026-12-07): người chưa đặt lương cơ bản riêng
+ * (= 0) lấy số này. Hiện chỉ Sale = 7.000.000.
+ */
+export const DEFAULT_BASE_SALARY: Partial<Record<string, number>> = {
+  sale: 7_000_000,
+};
+const baseSalaryOf = (
+  role: string,
+  setting: { baseSalary: unknown } | null | undefined,
+) => num(setting?.baseSalary) || (DEFAULT_BASE_SALARY[role] ?? 0);
+
 /** Cột payrolls.sales_import — doanh số Sale tải từ file Excel. */
 interface SalesImportData {
   file_name: string;
@@ -513,7 +525,7 @@ export class PayrollService {
       } else {
         manualValues = {};
       }
-      inputs.LUONG_CO_BAN = num(setting?.baseSalary);
+      inputs.LUONG_CO_BAN = baseSalaryOf(account.role, setting);
       inputs.MUC_HOA_HONG = num(setting?.commissionRate);
       overrides = (setting?.overrides ?? {}) as Record<string, string>;
       profile = {
@@ -606,6 +618,7 @@ export class PayrollService {
       hire_date: fromDate(a.hireDate),
       bank_account_number: a.bankAccountNumber,
       base_salary: num(a.payrollSetting?.baseSalary),
+      default_base_salary: DEFAULT_BASE_SALARY[a.role] ?? 0,
       commission_rate: num(a.payrollSetting?.commissionRate),
       template_id: a.payrollSetting?.templateId ?? null,
       overrides: (a.payrollSetting?.overrides ?? {}) as Record<string, string>,
@@ -897,14 +910,18 @@ export class PayrollService {
       const setting = acc.payrollSetting;
       const old = oldByAccount.get(acc.id);
       // Có tên trong bảng lương: người được chấm công, hoặc người đã đặt lương cơ bản.
-      if (!old && !acc.attendanceTracked && num(setting?.baseSalary) <= 0)
+      if (
+        !old &&
+        !acc.attendanceTracked &&
+        baseSalaryOf(acc.role, setting) <= 0
+      )
         continue;
 
       const a = att.get(acc.id) ?? {};
       const s = sale.get(acc.id) ?? emptySum();
       const worked = (a.present ?? 0) + (a.half ?? 0) * 0.5;
       const inputs: Record<string, number> = {
-        LUONG_CO_BAN: num(setting?.baseSalary),
+        LUONG_CO_BAN: baseSalaryOf(acc.role, setting),
         MUC_HOA_HONG: num(setting?.commissionRate),
         CONG_CHUAN: standardDays,
         CONG_THUC_TE: worked,

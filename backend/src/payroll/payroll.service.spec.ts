@@ -330,6 +330,9 @@ describe('PayrollService.compute — file doanh số Sale + Leader / Quản lý'
     });
     expect(inputs('a3')).toMatchObject({ SO_LD_TEAM: 6, HOA_HONG_DAU: 0 });
     expect(inputs('a4')).toMatchObject({ SO_LD_TEAM: 0, SO_LD_TOAN_BO: 7 });
+    // Lương cơ bản mặc định: Sale chưa đặt riêng = 7.000.000; vị trí khác = 0.
+    expect(inputs('a1').LUONG_CO_BAN).toBe(7000000);
+    expect(inputs('a4').LUONG_CO_BAN).toBe(0);
     expect(inputs('a5')).toMatchObject({ SO_LD_TEAM: 1 });
   });
 });

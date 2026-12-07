@@ -53,6 +53,8 @@ export interface PayrollAccountSetting {
   team_name: string | null;
   attendance_tracked: boolean;
   base_salary: number;
+  /** Lương cơ bản mặc định theo vị trí khi chưa đặt riêng (Sale 7.000.000), 0 = không có. */
+  default_base_salary: number;
   commission_rate: number;
   template_id: string | null;
   overrides: Record<string, string>;
