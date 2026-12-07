@@ -91,11 +91,13 @@ export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
   { code: 'CONG_HUONG_LUONG', label: 'Công thực tế + nghỉ phép + nghỉ lễ' },
   {
     code: 'CONG_THU_VIEC',
-    label: 'Công hưởng lương trước ngày chính thức (lương thử việc)',
+    label:
+      'Công hưởng lương trước ngày chính thức (lương thử việc; không gồm nghỉ lễ L)',
   },
   {
     code: 'CONG_CHINH_THUC',
-    label: 'Công hưởng lương từ ngày chính thức (chưa đặt ngày = toàn bộ)',
+    label:
+      'Công hưởng lương từ ngày chính thức (chưa đặt ngày = toàn bộ; không gồm nghỉ lễ L)',
   },
   { code: 'NGAY_NGHI_KHONG_PHEP', label: 'Số ngày nghỉ không phép (N)' },
   { code: 'NGAY_NGHI_BU', label: 'Số ngày nghỉ bù (B)' },
@@ -930,11 +932,11 @@ export class PayrollService {
     for (const row of attendance) {
       const m = att.get(row.accountId) ?? {};
       m[row.status] = (m[row.status] ?? 0) + 1;
-      // ✓ = 1, ½ = 0,5, nghỉ phép / nghỉ lễ vẫn hưởng 100% lương cơ bản.
+      // ✓ = 1, ½ = 0,5, nghỉ phép hưởng như ngày đi làm (thử việc 85% / chính thức 100%).
+      // Nghỉ lễ L (user 2026-12-07): tính riêng dòng "Lương nghỉ lễ 100%" (NGAY_LE), luôn 100%
+      // lương cơ bản kể cả đang thử việc — nên không cộng vào công thử việc / chính thức.
       const paid =
-        row.status === 'present' ||
-        row.status === 'paid_leave' ||
-        row.status === 'holiday'
+        row.status === 'present' || row.status === 'paid_leave'
           ? 1
           : row.status === 'half'
             ? 0.5

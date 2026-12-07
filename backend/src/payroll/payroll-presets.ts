@@ -27,6 +27,13 @@ export const DEFAULT_COMPONENTS: PresetComponent[] = [
     nature: 'income',
     formula: 'LUONG_CO_BAN / CONG_CHUAN * CONG_CHINH_THUC',
   },
+  // Nghỉ lễ L (user 2026-12-07): hưởng 100% lương cơ bản, kể cả người đang thử việc.
+  {
+    code: 'LUONG_NGHI_LE',
+    name: 'Lương nghỉ lễ 100%',
+    nature: 'income',
+    formula: 'LUONG_CO_BAN / CONG_CHUAN * NGAY_LE',
+  },
   {
     code: 'LUONG_NGAY_LE',
     name: 'Lương ngày lễ 200%',

@@ -42,6 +42,13 @@ describe('PayrollService.compute', () => {
         showOnPayslip: true,
       },
       {
+        code: 'LUONG_NGHI_LE',
+        name: 'Lương nghỉ lễ 100%',
+        nature: 'income',
+        formula: 'LUONG_CO_BAN / CONG_CHUAN * NGAY_LE',
+        showOnPayslip: true,
+      },
+      {
         code: 'LUONG_NGAY_LE',
         name: 'Lương ngày lễ 200%',
         nature: 'income',
@@ -194,7 +201,7 @@ describe('PayrollService.compute', () => {
       CONG_THUC_TE: 21,
       CONG_HUONG_LUONG: 23,
       CONG_THU_VIEC: 0,
-      CONG_CHINH_THUC: 23,
+      CONG_CHINH_THUC: 22,
       SO_LAO_DONG: 4,
       TONG_GIO_DS: 150,
       HOA_HONG_DAU: 60000,
@@ -203,7 +210,8 @@ describe('PayrollService.compute', () => {
     // 7.500.000 / 25 × 23 = 6.900.000
     expect(values(slip)).toEqual({
       LUONG_THU_VIEC: 0,
-      LUONG_CHINH_THUC: 6900000,
+      LUONG_CHINH_THUC: 6600000,
+      LUONG_NGHI_LE: 300000, // nghỉ lễ L: 7.500.000 / 25 × 1, tách khỏi công chính thức
       LUONG_NGAY_LE: 0,
       DOANH_SO: 260000, // 60.000 (Sale theo đầu) + 200.000 (theo giờ)
       PC_CHUYEN_CAN: 300000,
@@ -235,11 +243,12 @@ describe('PayrollService.compute', () => {
     // Ngày 2–11 = 10 ngày ✓ (thử việc); còn lại 10 ✓ + 2 × ½ + NP + lễ = 13 công chính thức.
     expect(slip.inputs).toMatchObject({
       CONG_THU_VIEC: 10,
-      CONG_CHINH_THUC: 13,
+      CONG_CHINH_THUC: 12,
     });
     expect(values(slip)).toEqual({
       LUONG_THU_VIEC: 2550000, // 7.500.000 × 0,85 / 25 × 10
-      LUONG_CHINH_THUC: 3900000, // 7.500.000 / 25 × 13
+      LUONG_CHINH_THUC: 3600000, // 7.500.000 / 25 × 12 (không gồm ngày lễ)
+      LUONG_NGHI_LE: 300000,
       LUONG_NGAY_LE: 600000,
       DOANH_SO: 200000, // 4 người × 50.000
       PC_CHUYEN_CAN: 300000,
@@ -250,7 +259,7 @@ describe('PayrollService.compute', () => {
       true,
     );
     expect(slip.netPay).toBe(
-      2550000 + 3900000 + 600000 + 200000 + 1500000 + 300000 - 2000000,
+      2550000 + 3600000 + 300000 + 600000 + 200000 + 1500000 + 300000 - 2000000,
     );
     // Số đổi sau khi nhân viên đã đồng ý → phải xác nhận lại.
     expect(slip.confirmStatus).toBe('pending');
@@ -266,14 +275,14 @@ describe('PayrollService.compute', () => {
   });
 
   it('chưa đặt ngày chính thức: = ngày bắt đầu làm + 30 ngày (công trước đó hưởng thử việc)', async () => {
-    // Bắt đầu 20/10 → chính thức 19/11: ngày 2–18 = 17 công thử việc; còn lại 3 ✓ + 2 × ½ + NP + lễ = 6.
+    // Bắt đầu 20/10 → chính thức 19/11: ngày 2–18 = 17 công thử việc; còn lại 3 ✓ + 2 × ½ + NP = 5 (lễ tính riêng).
     const { service, created } = build({
       hireDate: new Date(Date.UTC(2026, 9, 20)),
     });
     await service.compute('p1');
     expect(created[0].inputs).toMatchObject({
       CONG_THU_VIEC: 17,
-      CONG_CHINH_THUC: 6,
+      CONG_CHINH_THUC: 5,
     });
     // Đặt riêng thì theo ngày đặt riêng.
     const own = build({
@@ -282,6 +291,15 @@ describe('PayrollService.compute', () => {
     });
     await own.service.compute('p1');
     expect(own.created[0].inputs).toMatchObject({ CONG_THU_VIEC: 0 });
+  });
+
+  it('nghỉ lễ L: luôn 100% lương cơ bản, kể cả khi cả tháng còn thử việc', async () => {
+    const { service, created } = build({
+      setting: { officialDate: new Date(Date.UTC(2027, 0, 1)) },
+    });
+    await service.compute('p1');
+    expect(created[0].inputs).toMatchObject({ NGAY_LE: 1, CONG_CHINH_THUC: 0 });
+    expect(values(created[0]).LUONG_NGHI_LE).toBe(300000); // 7.500.000 / 25 × 1
   });
 
   it('bảng lương đã gửi: chỉ làm lại được phiếu đã thu hồi, tính riêng người đó', async () => {
