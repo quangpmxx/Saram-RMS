@@ -21,6 +21,13 @@ describe('PayrollService.compute', () => {
     const updated: any[] = [];
     const components = [
       {
+        code: 'PC_CHUYEN_CAN',
+        name: 'Phụ cấp chuyên cần',
+        nature: 'allowance',
+        formula: '0',
+        showOnPayslip: true,
+      },
+      {
         code: 'LUONG_THU_VIEC',
         name: 'Lương thử việc 85%',
         nature: 'income',
@@ -199,10 +206,11 @@ describe('PayrollService.compute', () => {
       LUONG_CHINH_THUC: 6900000,
       LUONG_NGAY_LE: 0,
       DOANH_SO: 260000, // 60.000 (Sale theo đầu) + 200.000 (theo giờ)
+      PC_CHUYEN_CAN: 300000,
       PC_DIEN_THOAI: 0,
       UNG_LUONG: 0,
     });
-    expect(slip.netPay).toBe(7160000);
+    expect(slip.netPay).toBe(7460000);
   });
 
   it('chính thức từ ngày 12: công trước đó hưởng 85%; phụ cấp riêng từng người; khoản nhập tay; mức hoa hồng riêng → theo đầu người', async () => {
@@ -234,6 +242,7 @@ describe('PayrollService.compute', () => {
       LUONG_CHINH_THUC: 3900000, // 7.500.000 / 25 × 13
       LUONG_NGAY_LE: 600000,
       DOANH_SO: 200000, // 4 người × 50.000
+      PC_CHUYEN_CAN: 300000,
       PC_DIEN_THOAI: 1500000,
       UNG_LUONG: 2000000,
     });
@@ -241,10 +250,19 @@ describe('PayrollService.compute', () => {
       true,
     );
     expect(slip.netPay).toBe(
-      2550000 + 3900000 + 600000 + 200000 + 1500000 - 2000000,
+      2550000 + 3900000 + 600000 + 200000 + 1500000 + 300000 - 2000000,
     );
     // Số đổi sau khi nhân viên đã đồng ý → phải xác nhận lại.
     expect(slip.confirmStatus).toBe('pending');
+  });
+
+  it('Sale: phụ cấp chuyên cần mặc định 300.000; đặt riêng thì theo mức riêng', async () => {
+    const { service, created } = build();
+    await service.compute('p1');
+    expect(values(created[0]).PC_CHUYEN_CAN).toBe(300000);
+    const own = build({ setting: { overrides: { PC_CHUYEN_CAN: '150000' } } });
+    await own.service.compute('p1');
+    expect(values(own.created[0]).PC_CHUYEN_CAN).toBe(150000);
   });
 
   it('chưa đặt ngày chính thức: = ngày bắt đầu làm + 30 ngày (công trước đó hưởng thử việc)', async () => {

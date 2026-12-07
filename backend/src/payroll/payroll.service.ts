@@ -45,6 +45,23 @@ const baseSalaryOf = (
   setting: { baseSalary: unknown } | null | undefined,
 ) => num(setting?.baseSalary) || (DEFAULT_BASE_SALARY[role] ?? 0);
 
+/**
+ * Khoản lương mặc định theo vị trí (user 2026-12-07): Sale phụ cấp chuyên cần 300.000.
+ * Công thức đặt riêng của từng người (overrides) vẫn được ưu tiên.
+ */
+export const DEFAULT_OVERRIDES: Partial<
+  Record<string, Record<string, string>>
+> = {
+  sale: { PC_CHUYEN_CAN: '300000' },
+};
+const overridesOf = (
+  role: string,
+  setting: { overrides: unknown } | null | undefined,
+): Record<string, string> => ({
+  ...(DEFAULT_OVERRIDES[role] ?? {}),
+  ...((setting?.overrides ?? {}) as Record<string, string>),
+});
+
 /** Cột payrolls.sales_import — doanh số Sale tải từ file Excel. */
 interface SalesImportData {
   file_name: string;
@@ -575,7 +592,7 @@ export class PayrollService {
       }
       inputs.LUONG_CO_BAN = baseSalaryOf(account.role, setting);
       inputs.MUC_HOA_HONG = num(setting?.commissionRate);
-      overrides = (setting?.overrides ?? {}) as Record<string, string>;
+      overrides = overridesOf(account.role, setting);
       profile = {
         full_name: account.fullName,
         role: account.role,
@@ -678,6 +695,7 @@ export class PayrollService {
       bank_account_number: a.bankAccountNumber,
       base_salary: num(a.payrollSetting?.baseSalary),
       default_base_salary: DEFAULT_BASE_SALARY[a.role] ?? 0,
+      default_overrides: DEFAULT_OVERRIDES[a.role] ?? {},
       commission_rate: num(a.payrollSetting?.commissionRate),
       template_id: a.payrollSetting?.templateId ?? null,
       overrides: (a.payrollSetting?.overrides ?? {}) as Record<string, string>,
@@ -1050,7 +1068,7 @@ export class PayrollService {
         templates.find((t) => t.id === setting?.templateId) ??
         templates.find((t) => t.roles.includes(acc.role)) ??
         defaultTemplate;
-      const overrides = (setting?.overrides ?? {}) as Record<string, string>;
+      const overrides = overridesOf(acc.role, setting);
       const { lines, net } = calcLines(
         (template?.items ?? []) as unknown as TemplateItem[],
         componentByCode,

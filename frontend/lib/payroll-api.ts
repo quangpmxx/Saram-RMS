@@ -56,6 +56,8 @@ export interface PayrollAccountSetting {
   base_salary: number;
   /** Lương cơ bản mặc định theo vị trí khi chưa đặt riêng (Sale 7.000.000), 0 = không có. */
   default_base_salary: number;
+  /** Khoản mặc định theo vị trí khi người đó chưa đặt riêng (vd Sale: PC_CHUYEN_CAN = 300000). */
+  default_overrides: Record<string, string>;
   commission_rate: number;
   template_id: string | null;
   overrides: Record<string, string>;

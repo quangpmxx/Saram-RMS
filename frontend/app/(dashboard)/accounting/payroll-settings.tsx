@@ -1363,7 +1363,7 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
                       <Input
                         uiSize="sm"
                         className="font-mono"
-                        placeholder={item.formula || comp?.formula || "0"}
+                        placeholder={draft.row.default_overrides?.[item.code] || item.formula || comp?.formula || "0"}
                         value={draft.overrides[item.code] ?? ""}
                         onChange={(e) =>
                           setDraft({
