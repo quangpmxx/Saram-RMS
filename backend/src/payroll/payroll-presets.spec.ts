@@ -17,12 +17,12 @@ describe('Thành phần lương mặc định', () => {
     );
   });
 
-  it('khớp phiếu lương mẫu: tiền ăn tối đa bằng công chuẩn, doanh số theo đầu người khi có mức riêng', () => {
+  it('khớp phiếu lương mẫu: tiền ăn theo mọi công đi làm (cả Chủ nhật, user 2026-12-07), doanh số theo đầu người khi có mức riêng', () => {
     const f = (code: string) =>
       DEFAULT_COMPONENTS.find((c) => c.code === code)!.formula!;
     expect(
       evaluateFormula(f('TIEN_AN'), { CONG_THUC_TE: 31, CONG_CHUAN: 27 }),
-    ).toBe(810000);
+    ).toBe(930000);
     expect(
       evaluateFormula(f('DOANH_SO'), {
         MUC_HOA_HONG: 50000,
@@ -46,6 +46,16 @@ describe('Bảo hiểm mặc định', () => {
   it('khoản Bảo hiểm mặc định 525.000 cho mọi người', () => {
     expect(DEFAULT_COMPONENTS.find((c) => c.code === 'BAO_HIEM')?.formula).toBe(
       '525000',
+    );
+  });
+});
+
+describe('Tiền ăn', () => {
+  it('30.000 × công đi làm thật, kể cả vượt công chuẩn do làm Chủ nhật', () => {
+    const f = DEFAULT_COMPONENTS.find((c) => c.code === 'TIEN_AN')!.formula!;
+    // Công chuẩn 25 (không gồm Chủ nhật), đi làm 27 công (có 2 Chủ nhật) → 27 × 30.000.
+    expect(evaluateFormula(f, { CONG_THUC_TE: 27, CONG_CHUAN: 25 })).toBe(
+      810000,
     );
   });
 });

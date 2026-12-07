@@ -85,7 +85,11 @@ export const PAYROLL_VARIABLES: { code: string; label: string }[] = [
     code: 'CONG_CHUAN',
     label: 'Công chuẩn = số ngày trong tháng trừ Chủ nhật',
   },
-  { code: 'CONG_THUC_TE', label: 'Công đi làm thật (✓ = 1, ½ = 0,5)' },
+  {
+    code: 'CONG_THUC_TE',
+    label:
+      'Công đi làm thật (✓ = 1, ½ = 0,5; gồm cả Chủ nhật, không gồm NP / L / B)',
+  },
   { code: 'NGAY_NGHI_PHEP', label: 'Số ngày nghỉ phép (NP)' },
   { code: 'NGAY_LE', label: 'Số ngày nghỉ lễ (L)' },
   { code: 'CONG_HUONG_LUONG', label: 'Công thực tế + nghỉ phép + nghỉ lễ' },

@@ -91,7 +91,9 @@ export const DEFAULT_COMPONENTS: PresetComponent[] = [
     code: 'TIEN_AN',
     name: 'Tiền ăn',
     nature: 'allowance',
-    formula: '30000 * MIN(CONG_THUC_TE, CONG_CHUAN)',
+    // Tiền ăn (user 2026-12-07): mỗi công đi làm thật (✓ = 1, ½ = 0,5), kể cả Chủ nhật;
+    // nghỉ lễ L / nghỉ phép / nghỉ bù không có tiền ăn.
+    formula: '30000 * CONG_THUC_TE',
   },
   {
     code: 'HO_TRO_PHONG_TRO',
