@@ -41,3 +41,11 @@ describe('Thành phần lương mặc định', () => {
     ).toBe(1100000);
   });
 });
+
+describe('Bảo hiểm mặc định', () => {
+  it('khoản Bảo hiểm mặc định 525.000 cho mọi người', () => {
+    expect(DEFAULT_COMPONENTS.find((c) => c.code === 'BAO_HIEM')?.formula).toBe(
+      '525000',
+    );
+  });
+});

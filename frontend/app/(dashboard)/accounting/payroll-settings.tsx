@@ -1220,7 +1220,13 @@ export function AccountSettingsPanel({ canEdit }: { canEdit: boolean }) {
               </Field>
               <Field
                 label="Ngày chính thức"
-                hint="Công trước ngày này hưởng lương thử việc 85%"
+                hint={
+                  draft.official_date
+                    ? "Công trước ngày này hưởng lương thử việc 85%"
+                    : draft.row.official_date_default
+                      ? `Để trống = ${draft.row.official_date_default.split("-").reverse().join("/")} (bắt đầu làm + 30 ngày)`
+                      : "Để trống = bắt đầu làm + 30 ngày (chưa có ngày bắt đầu)"
+                }
               >
                 <Input
                   type="date"

@@ -14,6 +14,7 @@ describe('PayrollService.compute', () => {
       salesImport?: object;
       extraAccounts?: object[];
       status?: string;
+      hireDate?: Date;
     } = {},
   ) {
     const created: any[] = [];
@@ -107,6 +108,7 @@ describe('PayrollService.compute', () => {
             id: 'a1',
             role: 'sale',
             attendanceTracked: true,
+            hireDate: opts.hireDate ?? null,
             payrollSetting: {
               baseSalary: 7500000,
               commissionRate: 0,
@@ -243,6 +245,25 @@ describe('PayrollService.compute', () => {
     );
     // Số đổi sau khi nhân viên đã đồng ý → phải xác nhận lại.
     expect(slip.confirmStatus).toBe('pending');
+  });
+
+  it('chưa đặt ngày chính thức: = ngày bắt đầu làm + 30 ngày (công trước đó hưởng thử việc)', async () => {
+    // Bắt đầu 20/10 → chính thức 19/11: ngày 2–18 = 17 công thử việc; còn lại 3 ✓ + 2 × ½ + NP + lễ = 6.
+    const { service, created } = build({
+      hireDate: new Date(Date.UTC(2026, 9, 20)),
+    });
+    await service.compute('p1');
+    expect(created[0].inputs).toMatchObject({
+      CONG_THU_VIEC: 17,
+      CONG_CHINH_THUC: 6,
+    });
+    // Đặt riêng thì theo ngày đặt riêng.
+    const own = build({
+      hireDate: new Date(Date.UTC(2026, 9, 20)),
+      setting: { officialDate: day(1) },
+    });
+    await own.service.compute('p1');
+    expect(own.created[0].inputs).toMatchObject({ CONG_THU_VIEC: 0 });
   });
 
   it('bảng lương đã gửi: chỉ làm lại được phiếu đã thu hồi, tính riêng người đó', async () => {

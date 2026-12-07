@@ -161,6 +161,17 @@ const toDate = (d: string | null | undefined) =>
 const fromDate = (d: Date | null | undefined) =>
   d ? d.toISOString().slice(0, 10) : null;
 
+/** Thử việc mặc định (user 2026-12-07): chưa đặt ngày chính thức = ngày bắt đầu làm việc + 30 ngày. */
+export const PROBATION_DAYS = 30;
+const officialDateOf = (
+  hireDate: Date | null | undefined,
+  official: Date | null | undefined,
+): Date | null =>
+  official ??
+  (hireDate
+    ? new Date(hireDate.getTime() + PROBATION_DAYS * 86_400_000)
+    : null);
+
 /**
  * Tính từng khoản của 1 phiếu theo thứ tự trong mẫu (khoản sau dùng được kết quả khoản
  * trước). Công thức ưu tiên: riêng người → mẫu → thành phần; không có = nhập tay.
@@ -571,7 +582,9 @@ export class PayrollService {
         position: account.position ?? '',
         team_name: account.team?.name ?? null,
         hire_date: fromDate(account.hireDate) ?? '',
-        official_date: fromDate(setting?.officialDate) ?? '',
+        official_date:
+          fromDate(officialDateOf(account.hireDate, setting?.officialDate)) ??
+          '',
         bank_account_number: account.bankAccountNumber ?? '',
         bank_name: setting?.bankName ?? '',
         bank_account_holder: setting?.bankAccountHolder ?? '',
@@ -669,6 +682,7 @@ export class PayrollService {
       template_id: a.payrollSetting?.templateId ?? null,
       overrides: (a.payrollSetting?.overrides ?? {}) as Record<string, string>,
       official_date: fromDate(a.payrollSetting?.officialDate),
+      official_date_default: fromDate(officialDateOf(a.hireDate, null)),
       bank_name: a.payrollSetting?.bankName ?? null,
       bank_account_holder: a.payrollSetting?.bankAccountHolder ?? null,
     }));
@@ -849,6 +863,7 @@ export class PayrollService {
           role: true,
           attendanceTracked: true,
           teamId: true,
+          hireDate: true,
           payrollSetting: true,
         },
       }),
@@ -888,7 +903,10 @@ export class PayrollService {
 
     // Ngày chính thức từng người: công hưởng lương trước ngày này tính lương thử việc.
     const officialByAccount = new Map(
-      accounts.map((a) => [a.id, a.payrollSetting?.officialDate ?? null]),
+      accounts.map((a) => [
+        a.id,
+        officialDateOf(a.hireDate, a.payrollSetting?.officialDate),
+      ]),
     );
     const att = new Map<string, Record<string, number>>();
     for (const row of attendance) {
@@ -1765,7 +1783,9 @@ function serializeSlip(s: {
           position: a.position,
           team_name: a.team?.name ?? null,
           hire_date: fromDate(a.hireDate),
-          official_date: fromDate(a.payrollSetting?.officialDate),
+          official_date: fromDate(
+            officialDateOf(a.hireDate, a.payrollSetting?.officialDate),
+          ),
           bank_account_number: a.bankAccountNumber,
           bank_name: a.payrollSetting?.bankName ?? null,
           bank_account_holder: a.payrollSetting?.bankAccountHolder ?? null,

@@ -93,7 +93,13 @@ export const DEFAULT_COMPONENTS: PresetComponent[] = [
     formula: '0',
   },
   { code: 'UNG_LUONG', name: 'Ứng lương', nature: 'deduction', formula: null },
-  { code: 'BAO_HIEM', name: 'Bảo hiểm', nature: 'deduction', formula: '0' },
+  // Bảo hiểm (user 2026-12-07): mặc định 525.000 cho mọi người; đặt riêng từng người vẫn được.
+  {
+    code: 'BAO_HIEM',
+    name: 'Bảo hiểm',
+    nature: 'deduction',
+    formula: '525000',
+  },
   { code: 'PHAT', name: 'Phạt', nature: 'deduction', formula: null },
   {
     code: 'PHAT_DI_MUON',

@@ -62,6 +62,8 @@ export interface PayrollAccountSetting {
   hire_date: string | null;
   bank_account_number: string | null;
   official_date: string | null;
+  /** Ngày chính thức mặc định khi chưa đặt: ngày bắt đầu làm việc + 30 ngày (null = chưa có ngày bắt đầu). */
+  official_date_default: string | null;
   bank_name: string | null;
   bank_account_holder: string | null;
 }
