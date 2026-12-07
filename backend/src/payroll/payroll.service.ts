@@ -27,6 +27,7 @@ import type {
   UpsertTemplateDto,
 } from './dto/payroll.dto';
 import { guessAccount, normalizeText, parseSalesFile } from './sales-import';
+import { BANK_FILE_NAME, buildBankTransferXlsx } from './bank-transfer';
 
 /** Hoa hồng mặc định 1 lao động trên 6 công (user 2026-12-07, VP Hà Nội): CT 100K, TV 70K. */
 const DEFAULT_RATE_CT = 100_000;
@@ -1453,6 +1454,34 @@ export class PayrollService {
     return {
       buffer,
       filename: `bang-luong-${payroll.office}-${payroll.year}-${String(payroll.month).padStart(2, '0')}.xlsx`,
+    };
+  }
+
+  /**
+   * File "Lệnh chi lương.xlsx" đúng khuôn kế toán dùng để đi lệnh ngân hàng (2026-12-07).
+   * Chỉ người được chuyển khoản: phiếu không bị thu hồi, thực lĩnh > 0, đã có số tài khoản.
+   */
+  async exportBankTransfer(
+    id: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const payroll = await this.getPayroll(id);
+    const rows = payroll.slips
+      .filter(
+        (s) =>
+          s.confirm_status !== RECALLED &&
+          s.net_pay > 0 &&
+          !!s.bank_account_number?.trim(),
+      )
+      .map((s) => ({
+        full_name: s.full_name,
+        account_number: s.bank_account_number!.trim(),
+        holder: s.profile?.bank_account_holder ?? null,
+        bank: s.profile?.bank_name ?? null,
+        amount: s.net_pay,
+      }));
+    return {
+      buffer: await buildBankTransferXlsx(rows, payroll.month, payroll.year),
+      filename: BANK_FILE_NAME,
     };
   }
 

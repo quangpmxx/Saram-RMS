@@ -210,6 +210,7 @@ export const payrollApi = {
   updateSlip: (id: string, body: Pick<SlipBase, "manual_values" | "note">) =>
     send(`/payroll/slips/${id}`, "PUT", body),
   exportPath: (id: string) => `/payroll/periods/${id}/export`,
+  bankTransferPath: (id: string) => `/payroll/periods/${id}/bank-transfer`,
   demoAvailable: () => clientApi<{ available: boolean }>("/payroll/demo"),
   seedDemo: () => send<{ created: number }>("/payroll/demo", "POST"),
   clearDemo: () => send("/payroll/demo", "DELETE"),

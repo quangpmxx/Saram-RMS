@@ -199,6 +199,22 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
     }
   }
 
+  /** "Lệnh chi lương.xlsx" đúng khuôn kế toán (sheet "Lệnh chi sale") để đi lệnh ngân hàng. */
+  async function downloadBank() {
+    if (!data) return;
+    try {
+      const blob = await clientApiBlob(payrollApi.bankTransferPath(data.id));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Lệnh chi lương.xlsx";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error(errText(e, "Không tải được file lệnh chi"));
+    }
+  }
+
   async function complete() {
     if (!data) return;
     // Như Bảng công: hoàn thành được khi còn người chưa xác nhận, nhưng phải hỏi lại (2026-12-07).
@@ -232,7 +248,8 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
         {picker}
         {data && <Badge variant={data.status === "completed" ? "success" : data.status === "sent" ? "info" : "warning"}>{PAYROLL_STATUS_LABEL[data.status]}</Badge>}
         <div className="grow" />
-        <Button size="sm" variant="outline" onClick={download} disabled={!data}>Tải Excel đi lệnh ngân hàng</Button>
+        <Button size="sm" variant="outline" onClick={download} disabled={!data}>Tải bảng lương Excel</Button>
+        <Button size="sm" onClick={downloadBank} disabled={!data} title="File Lệnh chi lương.xlsx đúng khuôn kế toán, để nối sang file chuẩn của ngân hàng">Tải lệnh chi ngân hàng</Button>
         {canEdit && data?.status === "sent" && <Button size="sm" onClick={complete} disabled={busy}>Hoàn thành chi trả</Button>}
       </div>
 
@@ -243,7 +260,7 @@ export function PayoutPanel({ canEdit, onGoTab }: { canEdit: boolean; onGoTab: (
               ["Tổng cần chi", `${formatMoney(total)} đ`, ""],
               ["Số người nhận", String(slips.length - skipped), skipped ? `${skipped} phiếu không chuyển (đã thu hồi / thực lĩnh ≤ 0)` : ""],
               ["Đã đồng ý phiếu lương", `${confirmed}/${slips.length}`, questions ? `${questions} người đang thắc mắc` : ""],
-              ["Thiếu số tài khoản", String(missingBank), missingBank ? "Bổ sung ở Quản lý tài khoản" : ""],
+              ["Thiếu số tài khoản", String(missingBank), missingBank ? "Không có trong lệnh chi — bổ sung ở Quản lý tài khoản" : ""],
             ] as const
           ).map(([label, value, note]) => (
             <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.03]">

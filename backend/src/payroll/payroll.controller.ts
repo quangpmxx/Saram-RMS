@@ -165,6 +165,24 @@ export class PayrollController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(buffer);
   }
+  /** "Lệnh chi lương.xlsx" đúng khuôn file kế toán dùng đi lệnh ngân hàng — 2026-12-07. */
+  @Get('periods/:id/bank-transfer')
+  async bankTransfer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { buffer, filename } = await this.service.exportBankTransfer(id);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    // Tên có dấu: kèm bản ASCII cho trình duyệt cũ.
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="Lenh chi luong.xlsx"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    );
+    res.send(buffer);
+  }
   @Get('periods/:id')
   getPayroll(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.getPayroll(id);
