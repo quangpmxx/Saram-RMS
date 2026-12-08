@@ -223,7 +223,8 @@ function RankingEmptyState() {
   return <p className="py-6 text-center text-sm text-slate-400">Chưa có dữ liệu xếp hạng trong khoảng thời gian này.</p>;
 }
 
-type EmployeeSort = "new_leads" | "employed" | "performance";
+// Sắp xếp bảng Hiệu suất từng nhân viên (user 2026-12-08): bỏ "Đi làm" / "Data", thêm hiệu suất hẹn PV + đón PV.
+type EmployeeSort = "schedule_rate" | "attend_rate" | "performance";
 type TeamSort = "new_leads" | "performance";
 
 export function DashboardClient({
@@ -278,7 +279,7 @@ export function DashboardClient({
   const [loading, setLoading] = useState(false);
   const toast = useToast();
   const [quickView, setQuickView] = useState<SalePerformance | null>(null);
-  const [employeeSort, setEmployeeSort] = useState<EmployeeSort>("employed");
+  const [employeeSort, setEmployeeSort] = useState<EmployeeSort>("schedule_rate");
   const [teamSort, setTeamSort] = useState<TeamSort>("new_leads");
 
   const can = useCan();
@@ -469,8 +470,8 @@ export function DashboardClient({
     const copy = [...performance];
     copy.sort((a, b) => {
       if (employeeSort === "performance") return (b.kpi.performance_rate ?? 0) - (a.kpi.performance_rate ?? 0);
-      if (employeeSort === "employed") return (b.kpi.employed ?? 0) - (a.kpi.employed ?? 0);
-      return b.kpi.new_leads - a.kpi.new_leads;
+      if (employeeSort === "attend_rate") return b.kpi.attend_rate - a.kpi.attend_rate;
+      return b.kpi.schedule_rate - a.kpi.schedule_rate;
     });
     return copy;
   }, [performance, employeeSort]);
@@ -850,8 +851,8 @@ export function DashboardClient({
               value={employeeSort}
               onChange={(event) => setEmployeeSort(event.target.value as EmployeeSort)}
             >
-              <option value="employed">Sắp xếp: Đi làm</option>
-              <option value="new_leads">Sắp xếp: Data</option>
+              <option value="schedule_rate">Sắp xếp: Hiệu suất hẹn PV</option>
+              <option value="attend_rate">Sắp xếp: Hiệu suất đón PV</option>
               <option value="performance">Sắp xếp: Hiệu suất</option>
             </Select>
           </div>
