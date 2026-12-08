@@ -20,8 +20,10 @@ export class CreateZaloAccountDto {
   @MaxLength(120)
   label: string;
 
+  /** Bỏ trống khi tự liên kết Zalo của mình (máy chủ đặt là chính người gọi). */
+  @IsOptional()
   @IsUUID('4', { message: 'Chọn nhân viên phụ trách' })
-  owner_id: string;
+  owner_id?: string;
 
   /** true = Liên kết từ xa: chưa lấy QR, người phụ trách tự quét trên máy mình. */
   @IsOptional()

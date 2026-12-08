@@ -306,6 +306,8 @@ export class RealtimeService {
     entity: 'conversation' | 'account',
     entityId: string,
     payload: { zalo_account_id: string },
+    /** Nhóm của người phụ trách — Leader nhóm đó cũng nhận (quyền zalo.view_team). */
+    ownerTeamId?: string | null,
   ): void {
     const event = this.buildAppEvent(
       'zalo',
@@ -316,6 +318,9 @@ export class RealtimeService {
       payload,
     );
     this.gateway.broadcastAppEvent({ adminManagerOnly: true }, event);
+    if (ownerTeamId) {
+      this.gateway.broadcastAppEvent({ leaderOfTeamId: ownerTeamId }, event);
+    }
     for (const id of new Set(accountIds)) {
       this.gateway.broadcastAppEvent({ accountId: id }, event);
     }

@@ -575,6 +575,20 @@ export const CAPABILITY_CATALOG: CapabilityEntry[] = [
     hint: 'Có quyền này thì xem được hộp thư của MỌI tài khoản Zalo công ty',
     defaultRoles: ['manager'],
   },
+  {
+    code: 'zalo.link_own',
+    module: 'zalo-hub',
+    label: 'Tự liên kết Zalo của mình (quét QR, đổi biệt danh, gỡ)',
+    hint: 'Nhân viên tự đăng nhập Zalo của chính mình vào CRM để nhắn tin',
+    defaultRoles: ['leader', 'sale', 'sup_leader'],
+  },
+  {
+    code: 'zalo.view_team',
+    module: 'zalo-hub',
+    label: 'Xem và trả lời Zalo của nhân viên trong nhóm mình',
+    defaultRoles: ['leader'],
+    applicableRoles: ['leader', 'sale', 'sup_leader'],
+  },
   // ---------------------------------------------------------------- Media (2026-11-14)
   // Trưởng phòng MKT ≈ vai trò MKT/Quản lý (mặc định có cả 5 quyền). Trưởng nhóm
   // Media = tài khoản NV Media được Admin bật thêm "Giao việc" + "Duyệt sản phẩm".

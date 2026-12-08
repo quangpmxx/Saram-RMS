@@ -79,8 +79,8 @@ QUẢN LÝ ĐƠN HÀNG
 
 ZALO HUB
 - Hộp thư Zalo cá nhân của công ty ngay trong phần mềm: thẻ "Hộp thư" (danh sách hội thoại · tin nhắn · hồ sơ ứng viên) và "Tài khoản Zalo".
-- Thêm tài khoản: người có quyền quản lý Zalo bấm "Thêm tài khoản Zalo", quét mã QR bằng Zalo trên điện thoại. Không mở Zalo Web cùng tài khoản ở trình duyệt khác (phần mềm sẽ bị ngắt, phải bấm "Kết nối lại").
-- Mỗi người thấy tài khoản Zalo mình phụ trách hoặc được giao chăm sóc chung. Lọc: Chưa đọc, Chờ trả lời, Quan trọng, Chưa liên kết.
+- Liên kết Zalo: bánh răng › Cài đặt › Liên kết tài khoản. Nhân viên bấm "Liên kết Zalo của tôi" rồi quét mã QR bằng Zalo trên điện thoại; người quản lý Zalo thêm cho người khác hoặc "Liên kết từ xa". Không mở Zalo Web cùng tài khoản ở trình duyệt khác (phần mềm sẽ bị ngắt, phải bấm kết nối lại).
+- Mỗi người thấy Zalo mình phụ trách hoặc được giao chăm sóc chung; Leader thấy và trả lời được Zalo của nhân viên trong nhóm. Lọc: Chưa đọc, Chờ trả lời, Quan trọng, Chưa liên kết.
 - Cột phải: hồ sơ cùng số điện thoại → bấm "Liên kết"; ghi chú chăm sóc lưu vào hồ sơ; "Tạo data từ hội thoại" (cần quyền thêm data). Nút nhắn số mới ở đầu danh sách hội thoại.
 - Chỉ chat 1-1, gửi chữ và ảnh; tin nhắn giữ 6 tháng.
 

@@ -58,10 +58,13 @@ function StatusIcon({ status }: { status: string }) {
 export function ZaloLinkAccounts({
   accounts,
   canManage,
+  canLinkOwn,
   onChanged,
 }: {
   accounts: ZaloAccount[];
   canManage: boolean;
+  /** Tự liên kết Zalo của mình (zalo.link_own) — phụ trách luôn là chính mình. */
+  canLinkOwn: boolean;
   onChanged: () => void;
 }) {
   const toast = useToast();
@@ -158,14 +161,14 @@ export function ZaloLinkAccounts({
           Xuất Excel
         </Button>
         {canManage && (
-          <>
             <Button size="sm" variant="outline" onClick={() => setAdding("remote")} title="Tạo tài khoản cho nhân viên — người đó tự quét QR trên máy mình">
               Liên kết từ xa
             </Button>
+        )}
+        {(canManage || canLinkOwn) && (
             <Button size="sm" onClick={() => setAdding("qr")}>
-              Thêm liên kết
+              {canManage ? "Thêm liên kết" : "Liên kết Zalo của tôi"}
             </Button>
-          </>
         )}
       </div>
 
@@ -185,8 +188,8 @@ export function ZaloLinkAccounts({
               <tr>
                 <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
                   {accounts.length === 0
-                    ? canManage
-                      ? "Chưa có tài khoản Zalo nào — bấm “Thêm liên kết”."
+                    ? canManage || canLinkOwn
+                      ? `Chưa có tài khoản Zalo nào — bấm “${canManage ? "Thêm liên kết" : "Liên kết Zalo của tôi"}”.`
                       : "Bạn chưa được giao tài khoản Zalo nào."
                     : "Không có tài khoản nào khớp bộ lọc"}
                 </td>
@@ -203,7 +206,7 @@ export function ZaloLinkAccounts({
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold text-slate-900">{a.zalo_name ?? "Chưa đăng nhập"}</span>
-                          {canManage && (
+                          {a.can_edit && (
                             <button
                               type="button"
                               title="Đổi biệt danh"
@@ -233,7 +236,7 @@ export function ZaloLinkAccounts({
                   </td>
                   <td className="px-4 py-4">
                     <div className="flex items-center justify-center gap-1">
-                      {canManage && (
+                      {a.can_edit && (
                         <ActionButton title="Gỡ tài khoản" tone="red" onClick={() => remove(a)}>
                           <Trash2 className="size-[18px]" />
                         </ActionButton>
@@ -260,6 +263,7 @@ export function ZaloLinkAccounts({
       {adding && (
         <NewAccountForm
           remote={adding === "remote"}
+          self={!canManage}
           staff={staff}
           onClose={() => setAdding(null)}
           onSaved={(id) => {
@@ -334,11 +338,14 @@ function QrModal({ account, onClose }: { account: ZaloAccount | null; onClose: (
 
 function NewAccountForm({
   remote,
+  self,
   staff,
   onClose,
   onSaved,
 }: {
   remote: boolean;
+  /** Tự liên kết Zalo của mình — không chọn người phụ trách. */
+  self: boolean;
   staff: StaffOption[];
   onClose: () => void;
   onSaved: (id: string) => void;
@@ -348,15 +355,16 @@ function NewAccountForm({
   const [ownerId, setOwnerId] = useState("");
   const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!label.trim() || !ownerId) {
-      toast.error("Nhập biệt danh và chọn nhân viên phụ trách");
+    if (!label.trim() || (!self && !ownerId)) {
+      toast.error(self ? "Nhập biệt danh" : "Nhập biệt danh và chọn nhân viên phụ trách");
       return;
     }
     setSaving(true);
     try {
       const res = await clientApi<{ id: string }>("/zalo-hub/accounts", {
         method: "POST",
-        body: JSON.stringify({ label, owner_id: ownerId, remote }),
+        // Tự liên kết: máy chủ luôn đặt người phụ trách là chính mình.
+        body: JSON.stringify({ label, owner_id: self ? undefined : ownerId, remote }),
       });
       onSaved(res.id);
     } catch (e) {
@@ -367,7 +375,7 @@ function NewAccountForm({
   };
   return (
     <Modal
-      title={remote ? "Liên kết từ xa" : "Thêm liên kết"}
+      title={remote ? "Liên kết từ xa" : self ? "Liên kết Zalo của tôi" : "Thêm liên kết"}
       description={
         remote
           ? "Tạo tài khoản cho nhân viên. Người phụ trách tự vào Zalo Hub › Cài đặt bấm Quét QR trên máy của mình."
@@ -388,6 +396,7 @@ function NewAccountForm({
         <Field label="Biệt danh">
           <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="vd: Lan tuyển dụng" maxLength={120} autoFocus />
         </Field>
+        {!self && (
         <Field label="Nhân viên phụ trách">
           <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
             <option value="">— Chọn —</option>
@@ -398,6 +407,7 @@ function NewAccountForm({
             ))}
           </Select>
         </Field>
+        )}
       </div>
     </Modal>
   );

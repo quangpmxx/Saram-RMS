@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 export function ZaloHubClient({
   initialAccounts,
   canManage,
+  canLinkOwn,
   canCreateLead,
   sources,
   teams,
@@ -28,6 +29,7 @@ export function ZaloHubClient({
 }: {
   initialAccounts: ZaloAccount[];
   canManage: boolean;
+  canLinkOwn: boolean;
   canCreateLead: boolean;
   sources: LeadSource[];
   teams: Team[];
@@ -39,7 +41,7 @@ export function ZaloHubClient({
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   // Chưa có tài khoản nào mà được quản lý → mở sẵn Cài đặt để liên kết.
   const [settingsOpen, setSettingsOpen] = useState(
-    searchParams.get("tab") === "accounts" || (canManage && initialAccounts.length === 0),
+    searchParams.get("tab") === "accounts" || ((canManage || canLinkOwn) && initialAccounts.length === 0),
   );
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("accounts");
@@ -89,7 +91,7 @@ export function ZaloHubClient({
           ))}
         </nav>
         <div className="min-w-0 flex-1 overflow-y-auto bg-slate-50/60 p-6">
-          {settingsTab === "accounts" && <ZaloLinkAccounts accounts={accounts} canManage={canManage} onChanged={reloadAccounts} />}
+          {settingsTab === "accounts" && <ZaloLinkAccounts accounts={accounts} canManage={canManage} canLinkOwn={canLinkOwn} onChanged={reloadAccounts} />}
           {settingsTab === "staff" && <ZaloStaffSettings accounts={accounts} canManage={canManage} onChanged={reloadAccounts} />}
           {settingsTab === "appearance" && <ZaloAppearance />}
         </div>

@@ -20,6 +20,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { CandidatesService } from '../candidates/candidates.service';
 import { LeadPipelineService } from '../candidates/lead-pipeline.service';
 import { can } from '../common/permissions/capability-catalog';
+import { findOwnTeamId } from '../common/utils/account-team.util';
 import type { AuthenticatedUser } from '../common/interfaces/jwt-payload.interface';
 import { normalizePhone } from '../pancake/pancake.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -100,18 +101,30 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
     }
     const acc = await this.prisma.zaloAccount.findUnique({
       where: { id: evt.accountId },
-      select: { ownerId: true, members: { select: { accountId: true } } },
+      select: {
+        ownerId: true,
+        owner: { select: { teamId: true } },
+        members: { select: { accountId: true } },
+      },
     });
     if (!acc) return;
     const viewers = [acc.ownerId, ...acc.members.map((m) => m.accountId)];
     if (evt.t === 'message') {
-      this.realtime.emitZalo(viewers, 'conversation', evt.conversationId, {
-        zalo_account_id: evt.accountId,
-      });
+      this.realtime.emitZalo(
+        viewers,
+        'conversation',
+        evt.conversationId,
+        { zalo_account_id: evt.accountId },
+        acc.owner.teamId,
+      );
     } else {
-      this.realtime.emitZalo(viewers, 'account', evt.accountId, {
-        zalo_account_id: evt.accountId,
-      });
+      this.realtime.emitZalo(
+        viewers,
+        'account',
+        evt.accountId,
+        { zalo_account_id: evt.accountId },
+        acc.owner.teamId,
+      );
     }
   }
 
@@ -125,17 +138,30 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
     return can(user, 'zalo.manage');
   }
 
+  /** Nhóm mà người dùng được xem Zalo của nhân viên (quyền zalo.view_team, mặc định Leader). */
+  private async viewTeamId(user: AuthenticatedUser): Promise<string | null> {
+    if (!can(user, 'zalo.view_team')) return null;
+    return findOwnTeamId(this.prisma, user.id);
+  }
+
+  /** Người phụ trách được tự sửa/gỡ tài khoản của mình (quyền zalo.link_own). */
+  private isSelfOwner(acc: { ownerId: string }, user: AuthenticatedUser) {
+    return acc.ownerId === user.id && can(user, 'zalo.link_own');
+  }
+
   /** null = mọi tài khoản (zalo.manage). */
   private async accessibleIds(
     user: AuthenticatedUser,
   ): Promise<string[] | null> {
     if (this.canManage(user)) return null;
+    const teamId = await this.viewTeamId(user);
     const rows = await this.prisma.zaloAccount.findMany({
       where: {
         deletedAt: null,
         OR: [
           { ownerId: user.id },
           { members: { some: { accountId: user.id } } },
+          ...(teamId ? [{ owner: { teamId } }] : []),
         ],
       },
       select: { id: true },
@@ -146,13 +172,19 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
   private async loadAccount(id: string, user: AuthenticatedUser) {
     const acc = await this.prisma.zaloAccount.findFirst({
       where: { id, deletedAt: null },
-      include: { members: { select: { accountId: true } } },
+      include: {
+        members: { select: { accountId: true } },
+        owner: { select: { teamId: true } },
+      },
     });
     if (!acc) throw new NotFoundException('Không tìm thấy tài khoản Zalo');
-    const allowed =
+    let allowed =
       this.canManage(user) ||
       acc.ownerId === user.id ||
       acc.members.some((m) => m.accountId === user.id);
+    if (!allowed && acc.owner.teamId) {
+      allowed = (await this.viewTeamId(user)) === acc.owner.teamId;
+    }
     if (!allowed)
       throw new ForbiddenException('Bạn không được giao tài khoản Zalo này');
     return acc;
@@ -248,6 +280,7 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
         inbound_7d: st?.inbound ?? 0,
         avg_response_minutes_7d: st?.avgMinutes ?? null,
         can_login: mayLogin,
+        can_edit: manage || this.isSelfOwner(a, user),
       };
     });
   }
@@ -296,12 +329,25 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
   }
 
   async createAccount(dto: CreateZaloAccountDto, user: AuthenticatedUser) {
-    this.assertManage(user);
-    await this.assertStaff([dto.owner_id]);
+    if (!this.canManage(user)) {
+      // Tự liên kết Zalo của chính mình (quyền zalo.link_own) — luôn là người phụ trách.
+      if (!can(user, 'zalo.link_own')) {
+        throw new ForbiddenException(
+          'Bạn không có quyền liên kết tài khoản Zalo',
+        );
+      }
+      dto.owner_id = user.id;
+      dto.remote = false;
+    }
+    if (!dto.owner_id) {
+      throw new BadRequestException('Chọn nhân viên phụ trách');
+    }
+    const ownerId = dto.owner_id;
+    await this.assertStaff([ownerId]);
     const acc = await this.prisma.zaloAccount.create({
       data: {
         label: dto.label.trim(),
-        ownerId: dto.owner_id,
+        ownerId,
         status: 'pending_qr',
       },
     });
@@ -354,8 +400,15 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
     dto: UpdateZaloAccountDto,
     user: AuthenticatedUser,
   ) {
-    this.assertManage(user);
     const acc = await this.loadAccount(id, user);
+    if (!this.canManage(user)) {
+      // Người phụ trách tự đổi biệt danh; đổi phụ trách / chăm sóc chung cần zalo.manage.
+      if (!this.isSelfOwner(acc, user) || dto.owner_id || dto.member_ids) {
+        throw new ForbiddenException(
+          'Bạn không có quyền quản lý tài khoản Zalo này',
+        );
+      }
+    }
     await this.assertStaff([
       ...(dto.owner_id ? [dto.owner_id] : []),
       ...(dto.member_ids ?? []),
@@ -397,8 +450,10 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
   }
 
   async removeAccount(id: string, user: AuthenticatedUser) {
-    this.assertManage(user);
     const acc = await this.loadAccount(id, user);
+    if (!this.canManage(user) && !this.isSelfOwner(acc, user)) {
+      throw new ForbiddenException('Bạn không có quyền gỡ tài khoản Zalo này');
+    }
     await this.prisma.zaloAccount.update({
       where: { id },
       data: {

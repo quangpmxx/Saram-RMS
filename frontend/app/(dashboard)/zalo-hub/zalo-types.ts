@@ -19,6 +19,8 @@ export interface ZaloAccount {
   inbound_7d: number;
   avg_response_minutes_7d: number | null;
   can_login: boolean;
+  /** Đổi biệt danh / gỡ: quản lý Zalo, hoặc chính người phụ trách (zalo.link_own). */
+  can_edit: boolean;
 }
 
 export interface ZaloLeadRef {

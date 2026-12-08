@@ -28,6 +28,7 @@ export default async function ZaloHubPage() {
     <ZaloHubClient
       initialAccounts={accounts}
       canManage={hasCap(user, "zalo.manage")}
+      canLinkOwn={hasCap(user, "zalo.link_own")}
       canCreateLead={canCreateLead}
       sources={sources}
       teams={teams}
