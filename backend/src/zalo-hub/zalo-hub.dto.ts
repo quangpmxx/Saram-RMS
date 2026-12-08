@@ -51,6 +51,7 @@ export class ZaloLoginDto {
 
 export const ZALO_FILTERS = [
   'all',
+  'personal',
   'unread',
   'waiting',
   'important',

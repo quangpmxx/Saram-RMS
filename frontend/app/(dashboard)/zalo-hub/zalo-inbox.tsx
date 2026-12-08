@@ -23,6 +23,7 @@ import {
   Settings,
   Star,
   UserPlus,
+  UserRound,
   UserRoundPlus,
   UserRoundX,
   Users,
@@ -46,6 +47,7 @@ import {
 
 const FILTERS = [
   { key: "all", label: "Tất cả hội thoại", icon: MessagesSquare },
+  { key: "personal", label: "Hội thoại cá nhân (không có nhóm)", icon: UserRound },
   { key: "unread", label: "Chưa đọc", icon: MessageSquareDot },
   { key: "waiting", label: "Chờ trả lời", icon: Clock },
   { key: "important", label: "Quan trọng", icon: Star },

@@ -444,6 +444,7 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
       { zaloAccount: { deletedAt: null } },
     ];
     if (ids) and.push({ zaloAccountId: { in: ids } });
+    // 'personal' (hội thoại cá nhân, không nhóm): hiện chỉ lưu chat 1-1 nên trùng 'all'.
     if (q.filter === 'unread') and.push({ unreadCount: { gt: 0 } });
     if (q.filter === 'waiting') and.push(this.waitingWhere());
     if (q.filter === 'important') and.push({ important: true });
