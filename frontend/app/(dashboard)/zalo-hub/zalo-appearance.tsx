@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ClipboardPaste, CornerDownLeft, LayoutList, Lock, SunMoon } from "lucide-react";
-import { useUiTheme } from "@/lib/ui-theme";
+import { ClipboardPaste, CornerDownLeft, LayoutList, Lock } from "lucide-react";
 import { useToast } from "@/lib/toast-context";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -13,7 +12,6 @@ import { hashPin, useZaloPrefs } from "./zalo-prefs";
 /** Thẻ "Giao diện" trong Cài đặt Zalo Hub — mọi lựa chọn chỉ lưu trên máy này. */
 export function ZaloAppearance() {
   const [prefs, update] = useZaloPrefs();
-  const { theme, setTheme, birthdayOverride } = useUiTheme();
   const [pinDialog, setPinDialog] = useState(false);
 
   return (
@@ -45,21 +43,6 @@ export function ZaloAppearance() {
             </div>
           </PreviewCard>
         </div>
-      </Section>
-
-      <Section
-        icon={<SunMoon className="size-5" />}
-        title="Giao diện màu"
-        hint={birthdayOverride ? "Hôm nay có sinh nhật nên tạm hiện nền sáng." : "Nền sáng hoặc tối — áp dụng cho cả phần mềm."}
-      >
-        <Segmented
-          value={theme}
-          onChange={(v) => void setTheme(v)}
-          options={[
-            { value: "light", label: "Sáng" },
-            { value: "dark", label: "Tối" },
-          ]}
-        />
       </Section>
 
       <Section

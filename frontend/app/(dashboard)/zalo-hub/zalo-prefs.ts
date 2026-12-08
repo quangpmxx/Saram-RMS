@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * Cài đặt giao diện Zalo Hub (2026-12-08) — lưu trên máy này (localStorage), không lên máy chủ.
- * Giao diện Sáng/Tối dùng chung cài đặt của cả phần mềm (lib/ui-theme.tsx).
+ * Sáng/Tối không đặt ở đây — dùng chung cài đặt của cả phần mềm.
  */
 export interface ZaloPrefs {
   /** Danh sách hội thoại: đầy đủ (2 dòng + nhãn) / thu gọn (1 dòng). */
