@@ -223,8 +223,8 @@ function RankingEmptyState() {
   return <p className="py-6 text-center text-sm text-slate-400">Chưa có dữ liệu xếp hạng trong khoảng thời gian này.</p>;
 }
 
-// Sắp xếp bảng Hiệu suất từng nhân viên (user 2026-12-08): bỏ "Đi làm" / "Data", thêm hiệu suất hẹn PV + đón PV.
-type EmployeeSort = "schedule_rate" | "attend_rate" | "performance";
+// Sắp xếp bảng Hiệu suất từng nhân viên (user 2026-12-08): chỉ còn hiệu suất hẹn PV + đón PV.
+type EmployeeSort = "schedule_rate" | "attend_rate";
 type TeamSort = "new_leads" | "performance";
 
 export function DashboardClient({
@@ -469,7 +469,6 @@ export function DashboardClient({
   const sortedPerformance = useMemo(() => {
     const copy = [...performance];
     copy.sort((a, b) => {
-      if (employeeSort === "performance") return (b.kpi.performance_rate ?? 0) - (a.kpi.performance_rate ?? 0);
       if (employeeSort === "attend_rate") return b.kpi.attend_rate - a.kpi.attend_rate;
       return b.kpi.schedule_rate - a.kpi.schedule_rate;
     });
@@ -853,7 +852,6 @@ export function DashboardClient({
             >
               <option value="schedule_rate">Sắp xếp: Hiệu suất hẹn PV</option>
               <option value="attend_rate">Sắp xếp: Hiệu suất đón PV</option>
-              <option value="performance">Sắp xếp: Hiệu suất</option>
             </Select>
           </div>
           <div className="mt-3 overflow-x-auto">
