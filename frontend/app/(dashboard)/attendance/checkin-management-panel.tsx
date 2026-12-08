@@ -30,13 +30,17 @@ function todayDateOnly(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
-const STATUS_FILTER_OPTIONS: Array<{ value: CheckinStatusFilter; label: string }> = [
+/** "dup_device": lọc ngay trên máy — nhân viên check in cùng thiết bị với người khác (2026-12-08). */
+type StatusFilterValue = CheckinStatusFilter | "dup_device";
+
+const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilterValue; label: string }> = [
   { value: "all", label: "Tất cả" },
   { value: "checked_in", label: "Đã Check in" },
   { value: "not_checked_in", label: "Chưa Check in" },
   { value: "valid", label: "Hợp lệ" },
   { value: "outside_company", label: "Ngoài công ty" },
   { value: "needs_verification", label: "Cần xác minh" },
+  { value: "dup_device", label: "Trùng thiết bị" },
 ];
 
 const STATUS_BADGE: Record<CheckinRecordStatus, { label: string; bg: string; text: string }> = {
@@ -85,7 +89,7 @@ export function CheckinManagementPanel({
   const [date, setDate] = useState(todayDateOnly);
   const [teamId, setTeamId] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [statusFilter, setStatusFilter] = useState<CheckinStatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>("all");
   const [timeSort, setTimeSort] = useState<SortState<"time">>({ key: "time", order: "desc" });
   const [data, setData] = useState<CheckinListResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -155,7 +159,7 @@ export function CheckinManagementPanel({
     if (office) params.set("office", office);
     if (teamId) params.set("team_id", teamId);
     if (accountId) params.set("account_id", accountId);
-    if (statusFilter !== "all") params.set("status_filter", statusFilter);
+    if (statusFilter !== "all" && statusFilter !== "dup_device") params.set("status_filter", statusFilter);
     const key = params.toString();
     // Đã tải danh sách này rồi (vd đổi qua lại tab văn phòng): hiện ngay bản đã có,
     // rồi tải lại ngầm lấy số mới nhất — không hiện "đang tải" (2026-11-12).
@@ -244,22 +248,24 @@ export function CheckinManagementPanel({
   }
 
   // Bấm tiêu đề "Giờ Check in" (yêu cầu người dùng 2026-10-30); chưa check in luôn ở cuối.
-  const employees = sortRows(data?.employees ?? [], timeSort.order, (e) => e.checkin?.checked_in_at);
+  const allEmployees = sortRows(data?.employees ?? [], timeSort.order, (e) => e.checkin?.checked_in_at);
 
   // Nghi vấn check in hộ: trước đây so trùng IP (2026-07-15) nhưng mọi máy
   // chung wifi văn phòng có cùng IP công cộng → báo nhầm. Từ 2026-11-30 so
   // trùng MÃ THIẾT BỊ (trình duyệt tự tạo và nhớ) trong danh sách đang hiển thị.
   const namesByDevice = new Map<string, string[]>();
-  for (const employee of employees) {
+  for (const employee of allEmployees) {
     const deviceId = employee.checkin?.device_id;
     if (!deviceId) continue;
     namesByDevice.set(deviceId, [...(namesByDevice.get(deviceId) ?? []), employee.full_name]);
   }
-  function sharedDeviceWith(employee: (typeof employees)[number]): string[] {
+  function sharedDeviceWith(employee: (typeof allEmployees)[number]): string[] {
     const deviceId = employee.checkin?.device_id;
     if (!deviceId) return [];
     return (namesByDevice.get(deviceId) ?? []).filter((n) => n !== employee.full_name);
   }
+  const employees =
+    statusFilter === "dup_device" ? allEmployees.filter((e) => sharedDeviceWith(e).length > 0) : allEmployees;
 
   return (
     <div className="space-y-4">
@@ -297,7 +303,7 @@ export function CheckinManagementPanel({
               </Select>
             </Field>
             <Field label="Trạng thái" uiSize="xs" className="w-36">
-              <Select uiSize="xs" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as CheckinStatusFilter)}>
+              <Select uiSize="xs" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilterValue)}>
                 {STATUS_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
