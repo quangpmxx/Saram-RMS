@@ -47,6 +47,11 @@ export class ZaloHubController {
     return this.service.listAccounts(user);
   }
 
+  @Get('accounts/export')
+  exportAccounts(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.exportAccounts(user);
+  }
+
   @Get('staff')
   staff(@CurrentUser() user: AuthenticatedUser) {
     return this.service.staffOptions(user);

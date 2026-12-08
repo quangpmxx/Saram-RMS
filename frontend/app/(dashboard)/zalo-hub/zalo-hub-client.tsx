@@ -2,22 +2,21 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, Palette, Smartphone, X } from "lucide-react";
-import { createPortal } from "react-dom";
+import { ArrowLeft, Link2, Lock, Palette, Users } from "lucide-react";
 import { clientApi } from "@/lib/api-client";
 import { useAppRealtime } from "@/lib/realtime";
 import { useSetPageTitle } from "@/lib/page-title-context";
 import type { LeadSource, Team } from "@/lib/types";
 import type { ZaloAccount } from "./zalo-types";
 import { ZaloInbox } from "./zalo-inbox";
-import { ZaloAccounts } from "./zalo-accounts";
+import { ZaloLinkAccounts, ZaloStaffSettings } from "./zalo-accounts";
 import { ZaloAppearance } from "./zalo-appearance";
 import { hashPin, useZaloPrefs } from "./zalo-prefs";
 import { cn } from "@/lib/cn";
 
 /**
- * Zalo Hub: một màn hộp thư; liên kết/quản lý tài khoản Zalo nằm trong "Cài đặt" (nút bánh răng
- * ở đầu danh sách hội thoại) — user 2026-12-08.
+ * Zalo Hub: hộp thư; nút bánh răng mở trang Cài đặt (menu trái: Liên kết tài khoản, Quản lý nhân
+ * viên, Giao diện) — user 2026-12-08.
  */
 export function ZaloHubClient({
   initialAccounts,
@@ -43,7 +42,7 @@ export function ZaloHubClient({
     searchParams.get("tab") === "accounts" || (canManage && initialAccounts.length === 0),
   );
 
-  const [settingsTab, setSettingsTab] = useState<"accounts" | "appearance">("accounts");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("accounts");
   const [prefs] = useZaloPrefs();
 
   const reloadAccounts = useCallback(() => {
@@ -59,76 +58,64 @@ export function ZaloHubClient({
     ),
   );
 
-  return (
-    <>
-      {mounted && prefs.locked && prefs.lockHash ? (
-        <ZaloLockScreen lockHash={prefs.lockHash} />
-      ) : (
-      <ZaloInbox
-        accounts={accounts}
-        canCreateLead={canCreateLead}
-        sources={sources}
-        teams={teams}
-        ownTeamId={ownTeamId}
-        initialPhone={searchParams.get("phone")}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
-      )}
-      {mounted && settingsOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[55] flex justify-end bg-slate-900/40 backdrop-blur-[2px]" onClick={() => setSettingsOpen(false)}>
-            <div
-              className="flex h-full w-full max-w-5xl flex-col bg-slate-50 shadow-2xl zalo-drawer-in"
-              onClick={(e) => e.stopPropagation()}
+  if (mounted && prefs.locked && prefs.lockHash) return <ZaloLockScreen lockHash={prefs.lockHash} />;
+
+  if (settingsOpen) {
+    return (
+      <div className="flex h-[calc(100dvh-6.5rem)] min-h-[520px] overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/80">
+        <nav className="flex w-60 shrink-0 flex-col gap-1 border-r border-slate-200/80 p-3">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(false)}
+            className="mb-2 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <ArrowLeft className="size-4" />
+            Về hộp thư
+          </button>
+          <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Cài đặt</div>
+          {SETTINGS_MENU.map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => setSettingsTab(m.key)}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[15px] font-medium transition",
+                settingsTab === m.key ? "bg-blue-600 text-white shadow-md shadow-blue-600/20" : "text-slate-700 hover:bg-slate-100",
+              )}
             >
-              <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-5 py-4">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">Cài đặt</h2>
-                  <div className="mt-2 inline-flex gap-1 rounded-xl bg-slate-100 p-1">
-                    {(
-                      [
-                        { key: "accounts", label: "Tài khoản Zalo", icon: Smartphone },
-                        { key: "appearance", label: "Giao diện", icon: Palette },
-                      ] as const
-                    ).map((t) => (
-                      <button
-                        key={t.key}
-                        type="button"
-                        onClick={() => setSettingsTab(t.key)}
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition",
-                          settingsTab === t.key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800",
-                        )}
-                      >
-                        <t.icon className="size-4" />
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(false)}
-                  className="ml-auto grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                  aria-label="Đóng"
-                >
-                  <X className="size-5" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-5">
-                {settingsTab === "accounts" ? (
-                  <ZaloAccounts accounts={accounts} canManage={canManage} onChanged={reloadAccounts} />
-                ) : (
-                  <ZaloAppearance />
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-    </>
+              <m.icon className="size-[18px]" />
+              {m.label}
+            </button>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1 overflow-y-auto bg-slate-50/60 p-6">
+          {settingsTab === "accounts" && <ZaloLinkAccounts accounts={accounts} canManage={canManage} onChanged={reloadAccounts} />}
+          {settingsTab === "staff" && <ZaloStaffSettings accounts={accounts} canManage={canManage} onChanged={reloadAccounts} />}
+          {settingsTab === "appearance" && <ZaloAppearance />}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ZaloInbox
+      accounts={accounts}
+      canCreateLead={canCreateLead}
+      sources={sources}
+      teams={teams}
+      ownTeamId={ownTeamId}
+      initialPhone={searchParams.get("phone")}
+      onOpenSettings={() => setSettingsOpen(true)}
+    />
   );
 }
+
+const SETTINGS_MENU = [
+  { key: "accounts", label: "Liên kết tài khoản", icon: Link2 },
+  { key: "staff", label: "Quản lý nhân viên", icon: Users },
+  { key: "appearance", label: "Giao diện", icon: Palette },
+] as const;
+type SettingsTab = (typeof SETTINGS_MENU)[number]["key"];
 
 function subscribeNoop() {
   return () => {};

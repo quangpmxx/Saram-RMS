@@ -2630,6 +2630,10 @@ model ZaloAccount {
   label            String    @db.VarChar(120)
   zaloUid          String?   @unique @map("zalo_uid") @db.VarChar(64)
   zaloName         String?   @map("zalo_name") @db.VarChar(255)
+  /// SĐT của tài khoản Zalo (lấy từ hồ sơ Zalo khi kết nối).
+  zaloPhone        String?   @map("zalo_phone") @db.VarChar(20)
+  /// Số bạn bè Zalo — cập nhật mỗi lần kết nối.
+  friendCount      Int?      @map("friend_count")
   avatarUrl        String?   @map("avatar_url") @db.VarChar(1000)
   /// Nhân viên phụ trách tài khoản (hội thoại mặc định thuộc người này).
   ownerId          String    @map("owner_id") @db.Uuid

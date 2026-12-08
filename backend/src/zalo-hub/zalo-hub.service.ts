@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto';
 import { createReadStream, existsSync } from 'fs';
 import { mkdir, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
+import * as ExcelJS from 'exceljs';
 import { Prisma } from '../../generated/prisma/client';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { CandidatesService } from '../candidates/candidates.service';
@@ -234,6 +235,9 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
         last_error: a.lastError,
         qr_image: mayLogin && a.status === 'pending_qr' ? a.qrImage : null,
         connected_at: a.connectedAt,
+        zalo_phone: a.zaloPhone,
+        friend_count: a.friendCount,
+        updated_at: a.updatedAt,
         owner: { id: a.owner.id, name: a.owner.fullName },
         members: a.members.map((m) => ({
           id: m.account.id,
@@ -308,7 +312,18 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
       entityId: acc.id,
       newValue: acc.label,
     });
-    await this.command({ t: 'login', accountId: acc.id, qr: true });
+    if (!dto.remote) {
+      await this.command({ t: 'login', accountId: acc.id, qr: true });
+    } else {
+      // Liên kết từ xa: người phụ trách tự vào Zalo Hub › Cài đặt bấm "Quét QR" trên máy mình.
+      await this.prisma.zaloAccount.update({
+        where: { id: acc.id },
+        data: {
+          status: 'disconnected',
+          lastError: 'Chờ người phụ trách quét QR trên máy của mình',
+        },
+      });
+    }
     return { id: acc.id };
   }
 
@@ -405,6 +420,55 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Nhân viên để chọn người phụ trách / chăm sóc chung. */
+  /** Xuất Excel danh sách tài khoản Zalo đang xem được. */
+  async exportAccounts(user: AuthenticatedUser): Promise<StreamableFile> {
+    const rows = await this.listAccounts(user);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Tài khoản Zalo');
+    ws.columns = [
+      { header: 'STT', key: 'stt', width: 6 },
+      { header: 'Biệt danh', key: 'label', width: 28 },
+      { header: 'Tên Zalo', key: 'name', width: 28 },
+      { header: 'Số điện thoại', key: 'phone', width: 16 },
+      { header: 'Bạn bè', key: 'friends', width: 10 },
+      { header: 'Trạng thái', key: 'status', width: 16 },
+      { header: 'Phụ trách', key: 'owner', width: 24 },
+      { header: 'Chăm sóc chung', key: 'members', width: 36 },
+      { header: 'Tin đến 7 ngày', key: 'inbound', width: 14 },
+      { header: 'Phản hồi TB (phút)', key: 'avg', width: 18 },
+      { header: 'Cập nhật lúc', key: 'updated', width: 20 },
+    ];
+    const STATUS: Record<string, string> = {
+      connected: 'Đang kết nối',
+      pending_qr: 'Chờ quét QR',
+      disconnected: 'Mất kết nối',
+      error: 'Lỗi',
+    };
+    rows.forEach((a, i) =>
+      ws.addRow({
+        stt: i + 1,
+        label: a.label,
+        name: a.zalo_name ?? '',
+        phone: a.zalo_phone ?? '',
+        friends: a.friend_count ?? '',
+        status: STATUS[a.status] ?? a.status,
+        owner: a.owner.name,
+        members: a.members.map((m) => m.name).join(', '),
+        inbound: a.inbound_7d,
+        avg: a.avg_response_minutes_7d ?? '',
+        updated: a.updated_at.toLocaleString('vi-VN', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+        }),
+      }),
+    );
+    ws.getRow(1).font = { bold: true };
+    const buf = await wb.xlsx.writeBuffer();
+    return new StreamableFile(Buffer.from(buf), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `attachment; filename="tai-khoan-zalo.xlsx"`,
+    });
+  }
+
   async staffOptions(user: AuthenticatedUser) {
     this.assertManage(user);
     const rows = await this.prisma.account.findMany({

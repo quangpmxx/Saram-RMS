@@ -9,6 +9,9 @@ export interface ZaloAccount {
   last_error: string | null;
   qr_image: string | null;
   connected_at: string | null;
+  zalo_phone: string | null;
+  friend_count: number | null;
+  updated_at: string;
   owner: { id: string; name: string };
   members: { id: string; name: string }[];
   unread_conversations: number;

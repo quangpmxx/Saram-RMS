@@ -7,6 +7,8 @@ CREATE TABLE "zalo_accounts" (
     "label" VARCHAR(120) NOT NULL,
     "zalo_uid" VARCHAR(64),
     "zalo_name" VARCHAR(255),
+    "zalo_phone" VARCHAR(20),
+    "friend_count" INTEGER,
     "avatar_url" VARCHAR(1000),
     "owner_id" UUID NOT NULL,
     "encrypted_session" TEXT,

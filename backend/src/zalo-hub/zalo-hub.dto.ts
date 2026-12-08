@@ -22,6 +22,11 @@ export class CreateZaloAccountDto {
 
   @IsUUID('4', { message: 'Chọn nhân viên phụ trách' })
   owner_id: string;
+
+  /** true = Liên kết từ xa: chưa lấy QR, người phụ trách tự quét trên máy mình. */
+  @IsOptional()
+  @IsBoolean()
+  remote?: boolean;
 }
 
 export class UpdateZaloAccountDto {

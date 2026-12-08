@@ -267,10 +267,18 @@ export class ZaloWorkerService
     }
     let name: string | null = null;
     let avatar: string | null = null;
+    let phone: string | null = null;
+    let friendCount: number | null = null;
+    try {
+      friendCount = (await api.getAllFriends()).length;
+    } catch (e) {
+      this.logger.warn(`Không đếm được bạn bè Zalo: ${errText(e)}`);
+    }
     try {
       const info = await api.fetchAccountInfo();
       name = info.profile.displayName || info.profile.zaloName || null;
       avatar = info.profile.avatar || null;
+      phone = normalizePhone(info.profile.phoneNumber);
     } catch (e) {
       this.logger.warn(`Không lấy được hồ sơ Zalo: ${errText(e)}`);
     }
@@ -319,6 +327,8 @@ export class ZaloWorkerService
       zaloUid: uid,
       zaloName: name,
       avatarUrl: avatar,
+      zaloPhone: phone,
+      friendCount,
       qrImage: null,
       lastError: null,
     });

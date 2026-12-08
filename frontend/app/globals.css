@@ -205,16 +205,3 @@ html.dark .payroll-viz {
   --pv-other: #64748b;
   --pv-track: #1c2740;
 }
-
-/* Zalo Hub (2026-12-08): ngăn Cài đặt trượt từ phải. */
-@keyframes zalo-drawer-in {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-.zalo-drawer-in {
-  animation: zalo-drawer-in 220ms ease-out;
-}
