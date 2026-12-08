@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { computeDateRange, type DateRangeValue } from "@/lib/date-range";
 import { PancakeSection } from "./pancake-section";
+import { Pencil } from "lucide-react";
 
 interface AdItem {
   id: string;
@@ -446,7 +447,7 @@ export function MarketingHubClient({
                         type="button"
                         title="Sửa tên"
                         disabled={busyId === i.id}
-                        className="ml-1.5 text-xs text-brand-600 hover:underline disabled:opacity-50"
+                        className="ml-1.5 inline-flex align-middle text-slate-400 hover:text-brand-600 disabled:opacity-50"
                         onClick={() => {
                           const name = window.prompt("Tên tài khoản quảng cáo", i.name)?.trim();
                           if (!name || name === i.name) return;
@@ -461,7 +462,7 @@ export function MarketingHubClient({
                           );
                         }}
                       >
-                        Sửa
+                        <Pencil className="h-3.5 w-3.5" aria-label="Sửa tên" />
                       </button>
                     )}
                   </td>

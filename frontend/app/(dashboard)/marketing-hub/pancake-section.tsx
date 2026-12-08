@@ -6,6 +6,7 @@ import { useToast } from "@/lib/toast-context";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Modal } from "@/components/ui/modal";
+import { Pencil } from "lucide-react";
 
 interface PancakePageItem {
   id: string;
@@ -157,7 +158,7 @@ export function PancakeSection({
                         type="button"
                         title="Sửa tên"
                         disabled={busyId === i.id}
-                        className="ml-1.5 text-xs text-brand-600 hover:underline disabled:opacity-50"
+                        className="ml-1.5 inline-flex align-middle text-slate-400 hover:text-brand-600 disabled:opacity-50"
                         onClick={() => {
                           const name = window.prompt("Tên page", i.name)?.trim();
                           if (!name || name === i.name) return;
@@ -172,7 +173,7 @@ export function PancakeSection({
                           );
                         }}
                       >
-                        Sửa
+                        <Pencil className="h-3.5 w-3.5" aria-label="Sửa tên" />
                       </button>
                     )}
                   </td>
