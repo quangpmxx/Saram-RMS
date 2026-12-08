@@ -44,6 +44,7 @@ import {
   type ZaloLeadSuggestion,
   type ZaloMessage,
 } from "./zalo-types";
+import { useZaloPrefs } from "./zalo-prefs";
 
 const FILTERS = [
   { key: "all", label: "Tất cả hội thoại", icon: MessagesSquare },
@@ -77,6 +78,8 @@ export function ZaloInbox({ accounts, canCreateLead, sources, teams, ownTeamId, 
   const [startChat, setStartChat] = useState(Boolean(initialPhone));
   const [showProfile, setShowProfile] = useState(true);
   const [now, setNow] = useState(() => Date.now());
+  const [prefs] = useZaloPrefs();
+  const compact = prefs.density === "compact";
 
   const loadList = useCallback(async () => {
     const params = new URLSearchParams({ filter });
@@ -218,6 +221,28 @@ export function ZaloInbox({ accounts, canCreateLead, sources, teams, ownTeamId, 
               const acc = accountById.get(c.zalo_account.id);
               const active = c.id === selectedId;
               const unread = c.unread_count > 0;
+              if (compact) {
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedId(c.id)}
+                    title={c.last_message_text ?? undefined}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors",
+                      active ? "bg-blue-50" : "hover:bg-slate-50",
+                    )}
+                  >
+                    <ContactAvatar name={c.contact.name} url={c.contact.avatar_url} size="size-7 text-xs" />
+                    <span className={cn("min-w-0 flex-1 truncate text-sm", unread ? "font-bold text-slate-900" : "text-slate-700")}>
+                      {c.lead?.name ?? c.contact.name}
+                    </span>
+                    {c.waiting_since && <span title="Chờ trả lời" className="size-2 shrink-0 rounded-full bg-amber-400" />}
+                    {c.important && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />}
+                    {unread ? <CountPill n={c.unread_count} /> : <span className="shrink-0 text-[11px] text-slate-400">{formatMsgTime(c.last_message_at)}</span>}
+                  </button>
+                );
+              }
               return (
                 <button
                   key={c.id}
@@ -565,6 +590,7 @@ function ChatPanel({
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [prefs] = useZaloPrefs();
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -611,12 +637,70 @@ function ChatPanel({
     setHasMore(res.has_more);
   };
 
+  /** Ảnh chờ gửi (chọn tệp hoặc dán) — gửi kèm chữ trong ô nhập làm chú thích. */
+  const [pendingImage, setPendingImage] = useState<{ file: File; url: string } | null>(null);
+  /** Dán có cả hình lẫn chữ khi cài đặt "Hỏi mỗi lần". */
+  const [pasteChoice, setPasteChoice] = useState<{ file: File; text: string } | null>(null);
+
+  const pickImage = (file: File) => {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      toast.error("Chỉ gửi được ảnh JPG, PNG hoặc WEBP");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Ảnh tối đa 10MB");
+      return;
+    }
+    setPendingImage((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return { file, url: URL.createObjectURL(file) };
+    });
+    inputRef.current?.focus();
+  };
+  const clearImage = () =>
+    setPendingImage((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return null;
+    });
+
+  const insertText = (t: string) => setText((old) => (old ? `${old}${t}` : t));
+
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
+    if (!file) return; // chỉ có chữ → dán bình thường
+    const pasted = e.clipboardData.getData("text/plain");
+    e.preventDefault();
+    if (!pasted.trim() || prefs.pasteMode === "image") return pickImage(file);
+    if (prefs.pasteMode === "text") return insertText(pasted);
+    if (prefs.pasteMode === "both") {
+      insertText(pasted);
+      return pickImage(file);
+    }
+    setPasteChoice({ file, text: pasted });
+  };
+
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if ((!t && !pendingImage) || sending) return;
     setSending(true);
     try {
-      await clientApi(`/zalo-hub/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ text: t }) });
+      if (pendingImage) {
+        const fd = new FormData();
+        fd.append("file", pendingImage.file);
+        if (t) fd.append("text", t);
+        try {
+          const bmp = await createImageBitmap(pendingImage.file);
+          fd.append("width", String(bmp.width));
+          fd.append("height", String(bmp.height));
+          bmp.close();
+        } catch {
+          /* không đọc được kích thước — vẫn gửi */
+        }
+        await clientApiUpload(`/zalo-hub/conversations/${id}/images`, fd);
+        clearImage();
+      } else {
+        await clientApi(`/zalo-hub/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ text: t }) });
+      }
       setText("");
       await loadLatest();
     } catch (e) {
@@ -624,32 +708,6 @@ function ChatPanel({
     } finally {
       setSending(false);
       inputRef.current?.focus();
-    }
-  };
-
-  const sendImage = async (file: File) => {
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Ảnh tối đa 10MB");
-      return;
-    }
-    setSending(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      try {
-        const bmp = await createImageBitmap(file);
-        fd.append("width", String(bmp.width));
-        fd.append("height", String(bmp.height));
-        bmp.close();
-      } catch {
-        /* không đọc được kích thước — vẫn gửi */
-      }
-      await clientApiUpload(`/zalo-hub/conversations/${id}/images`, fd);
-      await loadLatest();
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setSending(false);
     }
   };
 
@@ -753,30 +811,82 @@ function ChatPanel({
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
-              if (f) void sendImage(f);
+              if (f) pickImage(f);
             }}
           />
           <button
             type="button"
-            title="Gửi ảnh"
+            title="Chọn ảnh (hoặc dán ảnh vào ô nhập)"
             onClick={() => fileRef.current?.click()}
             disabled={sending || offline}
             className="grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40"
           >
             <ImagePlus className="size-5" />
           </button>
+          {pasteChoice && (
+            <div className="ml-2 flex items-center gap-1 rounded-full bg-blue-50 py-1 pl-3 pr-1 text-xs text-blue-800 ring-1 ring-blue-200">
+              Dán:
+              {(
+                [
+                  ["Hình", true, false],
+                  ["Chữ", false, true],
+                  ["Cả hai", true, true],
+                ] as const
+              ).map(([label, img, txt]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    if (txt) insertText(pasteChoice.text);
+                    if (img) pickImage(pasteChoice.file);
+                    setPasteChoice(null);
+                  }}
+                  className="rounded-full bg-white px-2.5 py-0.5 font-semibold shadow-sm hover:bg-blue-100"
+                >
+                  {label}
+                </button>
+              ))}
+              <button type="button" onClick={() => setPasteChoice(null)} className="px-1.5 text-blue-400 hover:text-blue-700" aria-label="Huỷ">
+                ×
+              </button>
+            </div>
+          )}
         </div>
+        {pendingImage && (
+          <div className="px-4 pt-2">
+            <div className="relative inline-block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={pendingImage.url} alt="Ảnh chờ gửi" className="max-h-28 rounded-xl ring-1 ring-slate-200" />
+              <button
+                type="button"
+                onClick={clearImage}
+                aria-label="Bỏ ảnh"
+                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-slate-800 text-sm text-white shadow hover:bg-red-600"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
         <div className="flex items-end gap-2 px-4 pb-3 pt-1">
           <textarea
             ref={inputRef}
             rows={1}
             value={text}
-            placeholder={`Nhập tin nhắn tới ${title}`}
+            placeholder={pendingImage ? "Thêm chú thích cho ảnh (tuỳ chọn)" : `Nhập tin nhắn tới ${title}`}
             onChange={(e) => setText(e.target.value)}
+            onPaste={onPaste}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              const ctrl = e.ctrlKey || e.metaKey;
+              const sendNow = prefs.sendKey === "enter" ? !e.shiftKey && !ctrl : ctrl;
+              if (sendNow) {
                 e.preventDefault();
                 void send();
+              } else if (prefs.sendKey === "enter" && ctrl) {
+                // Ctrl+Enter khi gửi bằng Enter → xuống dòng.
+                e.preventDefault();
+                insertText("\n");
               }
             }}
             className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] text-slate-800 outline-none placeholder:text-slate-400"
@@ -784,11 +894,11 @@ function ChatPanel({
           <button
             type="button"
             onClick={send}
-            disabled={sending || !text.trim() || offline}
-            title="Gửi (Enter)"
+            disabled={sending || (!text.trim() && !pendingImage) || offline}
+            title={prefs.sendKey === "enter" ? "Gửi (Enter)" : "Gửi (Ctrl + Enter)"}
             className={cn(
               "grid size-10 shrink-0 place-items-center rounded-full transition",
-              text.trim() && !offline ? "bg-blue-600 text-white shadow-md shadow-blue-600/30 hover:bg-blue-700" : "text-slate-300",
+              (text.trim() || pendingImage) && !offline ? "bg-blue-600 text-white shadow-md shadow-blue-600/30 hover:bg-blue-700" : "text-slate-300",
             )}
           >
             <SendHorizontal className="size-5" />
