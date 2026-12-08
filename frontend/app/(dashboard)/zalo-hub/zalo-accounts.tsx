@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus, QrCode, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, Pencil, Plus, QrCode, RefreshCw, Trash2, UserRound } from "lucide-react";
 import { clientApi } from "@/lib/api-client";
 import { useToast } from "@/lib/toast-context";
 import { Button } from "@/components/ui/button";
@@ -70,12 +70,16 @@ export function ZaloAccounts({
   const qrAccount = accounts.find((a) => a.id === qrFor) ?? null;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-500">
-          Đăng nhập Zalo của công ty bằng quét mã QR. Không mở Zalo Web (chat.zalo.me) của cùng tài khoản ở trình duyệt
-          khác — RMS sẽ bị ngắt. Dùng Zalo trên điện thoại bình thường.
-        </p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start gap-3 rounded-2xl bg-blue-50/70 p-4 ring-1 ring-blue-100">
+        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/25">
+          <QrCode className="size-5" />
+        </div>
+        <div className="min-w-0 flex-1 text-sm text-slate-600">
+          <div className="font-semibold text-slate-900">Liên kết bằng mã QR</div>
+          Mở Zalo trên điện thoại → quét mã. Không mở Zalo Web (chat.zalo.me) của cùng tài khoản ở trình duyệt khác vì RMS sẽ bị
+          ngắt; dùng Zalo trên điện thoại vẫn bình thường.
+        </div>
         {canManage && (
           <Button size="sm" onClick={() => setEditing("new")}>
             <Plus className="mr-1 inline size-4" />
@@ -85,90 +89,105 @@ export function ZaloAccounts({
       </div>
 
       {accounts.length === 0 ? (
-        <div className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500 ring-1 ring-slate-200">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           {canManage ? "Chưa có tài khoản Zalo nào. Bấm “Thêm tài khoản Zalo”." : "Bạn chưa được giao tài khoản Zalo nào."}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-200">
-          <table className="w-full min-w-[880px] text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Tài khoản</th>
-                <th className="px-3 py-2">Trạng thái</th>
-                <th className="px-3 py-2">Phụ trách / chăm sóc chung</th>
-                <th className="px-3 py-2 text-right">Chưa đọc</th>
-                <th className="px-3 py-2 text-right">Chờ trả lời</th>
-                <th className="px-3 py-2 text-right">Tin đến 7 ngày</th>
-                <th className="px-3 py-2 text-right">Phản hồi TB</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {accounts.map((a) => {
-                const st = ZALO_STATUS_LABEL[a.status] ?? ZALO_STATUS_LABEL.error;
-                return (
-                  <tr key={a.id} className="align-top">
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        {a.avatar_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={a.avatar_url} alt="" className="size-8 rounded-full object-cover" />
-                        ) : (
-                          <span className="grid size-8 place-items-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">Z</span>
-                        )}
-                        <div>
-                          <div className="font-semibold text-slate-800">{a.label}</div>
-                          <div className="text-xs text-slate-500">{a.zalo_name ?? "Chưa đăng nhập"}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", st.className)}>{st.text}</span>
-                      {a.last_error && a.status !== "connected" && (
-                        <div className="mt-1 max-w-[260px] text-xs text-slate-500">{a.last_error}</div>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {accounts.map((a) => {
+            const st = ZALO_STATUS_LABEL[a.status] ?? ZALO_STATUS_LABEL.error;
+            const ok = a.status === "connected";
+            return (
+              <div key={a.id} className="flex flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 transition hover:shadow-md">
+                <div className="flex items-start gap-3">
+                  <div className="relative shrink-0">
+                    {a.avatar_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={a.avatar_url} alt="" className="size-12 rounded-full object-cover ring-1 ring-slate-200" />
+                    ) : (
+                      <span className="grid size-12 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-base font-bold text-white">
+                        {a.label.trim().charAt(0).toUpperCase() || "Z"}
+                      </span>
+                    )}
+                    <span
+                      className={cn(
+                        "absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-white",
+                        ok ? "bg-emerald-500" : a.status === "pending_qr" ? "bg-amber-400" : "bg-red-500",
                       )}
-                    </td>
-                    <td className="px-3 py-2 text-xs text-slate-600">
-                      <div className="font-semibold text-slate-800">{a.owner.name}</div>
-                      {a.members.length > 0 && <div>+ {a.members.map((m) => m.name).join(", ")}</div>}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{a.unread_conversations}</td>
-                    <td className={cn("px-3 py-2 text-right tabular-nums", a.waiting_conversations > 0 && "font-semibold text-amber-600")}>
-                      {a.waiting_conversations}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{a.inbound_7d}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {a.avg_response_minutes_7d === null ? "—" : formatDuration(a.avg_response_minutes_7d)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-1">
-                        {a.can_login && a.status !== "connected" && a.zalo_uid && (
-                          <Button size="xs" variant="outline" title="Kết nối lại bằng phiên đã lưu" onClick={() => login(a.id, false)}>
-                            <RefreshCw className="size-3.5" />
-                          </Button>
-                        )}
-                        {a.can_login && (
-                          <Button size="xs" variant="outline" title="Quét QR đăng nhập" onClick={() => login(a.id, true)}>
-                            <QrCode className="size-3.5" />
-                          </Button>
-                        )}
-                        {canManage && (
-                          <Button size="xs" variant="ghost" title="Sửa" onClick={() => setEditing(a)}>
-                            <Pencil className="size-3.5" />
-                          </Button>
-                        )}
-                        {canManage && (
-                          <Button size="xs" variant="danger" title="Gỡ" onClick={() => remove(a)}>
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-bold text-slate-900">{a.label}</div>
+                    <div className="truncate text-sm text-slate-500">{a.zalo_name ?? "Chưa đăng nhập"}</div>
+                    <span className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold", st.className)}>{st.text}</span>
+                  </div>
+                  <div className="flex shrink-0 gap-0.5">
+                    {canManage && (
+                      <button type="button" title="Sửa" onClick={() => setEditing(a)} className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
+                    {canManage && (
+                      <button type="button" title="Gỡ" onClick={() => remove(a)} className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600">
+                        <Trash2 className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {a.last_error && !ok && (
+                  <div className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                    {a.last_error}
+                  </div>
+                )}
+
+                <div className="mt-3 grid grid-cols-4 gap-2 rounded-xl bg-slate-50 p-2.5 text-center">
+                  <Stat label="Chưa đọc" value={a.unread_conversations} />
+                  <Stat label="Chờ trả lời" value={a.waiting_conversations} warn={a.waiting_conversations > 0} />
+                  <Stat label="Tin đến 7 ngày" value={a.inbound_7d} />
+                  <Stat label="Phản hồi TB" value={a.avg_response_minutes_7d === null ? "—" : formatDuration(a.avg_response_minutes_7d)} />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">
+                    <UserRound className="size-3" />
+                    {a.owner.name}
+                  </span>
+                  {a.members.map((m) => (
+                    <span key={m.id} className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">
+                      {m.name}
+                    </span>
+                  ))}
+                  {a.members.length === 0 && <span className="text-slate-400">Chưa giao ai chăm sóc chung</span>}
+                </div>
+
+                {a.can_login && !ok && (
+                  <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
+                    {a.zalo_uid && (
+                      <Button size="sm" variant="outline" onClick={() => login(a.id, false)}>
+                        <RefreshCw className="mr-1 inline size-3.5" />
+                        Kết nối lại
+                      </Button>
+                    )}
+                    <Button size="sm" onClick={() => login(a.id, true)}>
+                      <QrCode className="mr-1 inline size-3.5" />
+                      Quét QR
+                    </Button>
+                  </div>
+                )}
+                {a.can_login && ok && (
+                  <button
+                    type="button"
+                    onClick={() => login(a.id, true)}
+                    className="mt-3 self-start text-xs text-slate-400 hover:text-blue-600"
+                  >
+                    Đăng nhập lại bằng QR
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -329,5 +348,14 @@ function AccountForm({
         )}
       </div>
     </Modal>
+  );
+}
+
+function Stat({ label, value, warn }: { label: string; value: number | string; warn?: boolean }) {
+  return (
+    <div>
+      <div className={cn("text-base font-bold tabular-nums", warn ? "text-amber-600" : "text-slate-900")}>{value}</div>
+      <div className="text-[10px] leading-tight text-slate-500">{label}</div>
+    </div>
   );
 }
