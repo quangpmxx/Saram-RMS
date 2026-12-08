@@ -297,6 +297,30 @@ export class RealtimeService {
    * server (buildScope() — xem dashboard.service.ts) — không cần lọc phòng
    * theo vai trò ở tầng phát sự kiện.
    */
+  /**
+   * Zalo Hub (2026-12-08): tin mới / đổi trạng thái tài khoản Zalo — phát riêng cho người được xem
+   * tài khoản Zalo đó (người phụ trách, người chăm sóc chung) + nhóm Admin/Quản lý.
+   */
+  emitZalo(
+    accountIds: string[],
+    entity: 'conversation' | 'account',
+    entityId: string,
+    payload: { zalo_account_id: string },
+  ): void {
+    const event = this.buildAppEvent(
+      'zalo',
+      entity,
+      'updated',
+      entityId,
+      null,
+      payload,
+    );
+    this.gateway.broadcastAppEvent({ adminManagerOnly: true }, event);
+    for (const id of new Set(accountIds)) {
+      this.gateway.broadcastAppEvent({ accountId: id }, event);
+    }
+  }
+
   emitDashboardInvalidate(actor: AuthenticatedUser | null): void {
     this.gateway.broadcastAppEvent(
       { broadcastAll: true },

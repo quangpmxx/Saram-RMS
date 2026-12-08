@@ -566,6 +566,15 @@ export const CAPABILITY_CATALOG: CapabilityEntry[] = [
     label: 'Thêm/sửa/xoá nhóm',
     defaultRoles: [],
   },
+  // ---------------------------------------------------------------- Zalo Hub (2026-12-08)
+  {
+    code: 'zalo.manage',
+    module: 'zalo-hub',
+    label:
+      'Thêm/gỡ tài khoản Zalo, đổi người phụ trách, giao người chăm sóc chung',
+    hint: 'Có quyền này thì xem được hộp thư của MỌI tài khoản Zalo công ty',
+    defaultRoles: ['manager'],
+  },
   // ---------------------------------------------------------------- Media (2026-11-14)
   // Trưởng phòng MKT ≈ vai trò MKT/Quản lý (mặc định có cả 5 quyền). Trưởng nhóm
   // Media = tài khoản NV Media được Admin bật thêm "Giao việc" + "Duyệt sản phẩm".

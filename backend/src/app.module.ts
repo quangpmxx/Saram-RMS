@@ -39,6 +39,7 @@ import { PayrollModule } from './payroll/payroll.module';
 import { OrderManagementModule } from './order-management/order-management.module';
 import { RecruitmentScheduleModule } from './recruitment-schedule/recruitment-schedule.module';
 import { MediaModule } from './media/media.module';
+import { ZaloHubModule } from './zalo-hub/zalo-hub.module';
 import { WebsiteModule } from './website/website.module';
 import { ModulePermissionModule } from './module-permission/module-permission.module';
 import { AiAssistantModule } from './ai-assistant/ai-assistant.module';
@@ -87,6 +88,7 @@ import { RolesGuard } from './common/guards/roles.guard';
     OrderManagementModule,
     RecruitmentScheduleModule,
     MediaModule,
+    ZaloHubModule,
     WebsiteModule,
     ModulePermissionModule,
     AiAssistantModule,

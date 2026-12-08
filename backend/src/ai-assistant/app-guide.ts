@@ -77,6 +77,13 @@ NHẬP DS/THƯỞNG
 QUẢN LÝ ĐƠN HÀNG
 - Danh sách công ty / đơn hàng đối tác. Dùng làm danh sách chọn "Công ty" ở Đưa đón, Doanh số, Lịch tuyển dụng.
 
+ZALO HUB
+- Hộp thư Zalo cá nhân của công ty ngay trong phần mềm: thẻ "Hộp thư" (danh sách hội thoại · tin nhắn · hồ sơ ứng viên) và "Tài khoản Zalo".
+- Thêm tài khoản: người có quyền quản lý Zalo bấm "Thêm tài khoản Zalo", quét mã QR bằng Zalo trên điện thoại. Không mở Zalo Web cùng tài khoản ở trình duyệt khác (phần mềm sẽ bị ngắt, phải bấm "Kết nối lại").
+- Mỗi người thấy tài khoản Zalo mình phụ trách hoặc được giao chăm sóc chung. Lọc: Chưa đọc, Chờ trả lời, Quan trọng, Chưa liên kết.
+- Cột phải: hồ sơ cùng số điện thoại → bấm "Liên kết"; ghi chú chăm sóc lưu vào hồ sơ; "Tạo data từ hội thoại" (cần quyền thêm data). Nút nhắn số mới ở đầu danh sách hội thoại.
+- Chỉ chat 1-1, gửi chữ và ảnh; tin nhắn giữ 6 tháng.
+
 LỊCH TUYỂN DỤNG
 - Mỗi nhóm một lịch: thẻ theo công ty × loại (chính thức/thời vụ), trạng thái Đang tuyển / Hạn chế / Tạm dừng; có yêu cầu giới tính, tuổi, lương, quyền lợi… Sale chỉ xem; Admin, Quản lý, Leader, Sub Leader sửa.
 

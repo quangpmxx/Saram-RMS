@@ -429,7 +429,8 @@ export type AppRealtimeModule =
   | "penalty"
   | "notification"
   | "dashboard"
-  | "sales-entry";
+  | "sales-entry"
+  | "zalo";
 /**
  * Thông báo Đưa đón (type=shuttle_update, nằm ở AppNotification.meta) — nhập
  * dòng mới / đổi Tình trạng / đổi Kết quả (yêu cầu người dùng 2026-10-29).

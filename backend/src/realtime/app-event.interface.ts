@@ -25,7 +25,9 @@ export type AppRealtimeModule =
    * nên không có listener nào lắng nghe sự kiện, giống lý luận đã áp dụng
    * cho 'transportation').
    */
-  | 'sales-entry';
+  | 'sales-entry'
+  /** Zalo Hub (2026-12-08): tin nhắn mới / đổi trạng thái tài khoản Zalo. */
+  | 'zalo';
 
 export type AppRealtimeAction =
   'created' | 'updated' | 'deleted' | 'invalidate';

@@ -21,7 +21,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
-    "seed": "node dist/src/prisma/seed.js"
+    "seed": "node dist/src/prisma/seed.js",
+    "start:zalo": "node dist/src/zalo-worker"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -48,7 +49,8 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.3",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "zca-js": "2.4.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",

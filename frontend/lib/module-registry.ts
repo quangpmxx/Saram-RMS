@@ -54,6 +54,14 @@ export const MODULE_REGISTRY: ModuleRegistryEntry[] = [
     icon: "media",
     defaultRoles: ["admin", "manager", "mkt", "media_staff"],
   },
+  // Zalo Hub (2026-12-08). Khớp backend module-registry.ts; quyền zalo.manage ở capability-catalog.
+  {
+    code: "zalo-hub",
+    href: "/zalo-hub",
+    label: "Zalo Hub",
+    icon: "zalo",
+    defaultRoles: ["admin", "manager", "leader", "sale", "sup_leader"],
+  },
   // Trang web công ty (2026-11-16): sửa chữ tại chỗ trên saramvina.com — không có trang trong CRM.
   {
     code: "website",

@@ -26,6 +26,7 @@ import {
   PancakeController,
 } from '../pancake/pancake.controller';
 import { MediaController } from '../media/media.controller';
+import { ZaloHubController } from '../zalo-hub/zalo-hub.controller';
 import { MediaVideoController } from '../media/media-video.controller';
 import {
   WebsiteContactsController,
@@ -251,6 +252,14 @@ export const MODULE_REGISTRY: ModuleRegistryEntry[] = [
     label: 'Media',
     defaultRoles: ['admin', 'manager', 'mkt', 'media_staff'],
     controllers: [MediaController, MediaVideoController],
+  },
+  {
+    // Zalo Hub (2026-12-08): hộp thư Zalo cá nhân của công ty. Ai thấy tài khoản nào: người
+    // phụ trách + người được giao chăm sóc chung; quyền zalo.manage thấy/quản lý mọi tài khoản.
+    code: 'zalo-hub',
+    label: 'Zalo Hub',
+    defaultRoles: ['admin', 'manager', 'leader', 'sale', 'sup_leader'],
+    controllers: [ZaloHubController],
   },
   {
     // Trang web công ty (2026-11-16): sửa chữ tại chỗ trên saramvina.com.

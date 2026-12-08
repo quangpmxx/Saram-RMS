@@ -258,14 +258,17 @@ model Account {
   auditLogs       AuditLog[]
 
   // Phase 1 — quan hệ ngược từ Lead/ImportJob
-  uploadedLeads            Lead[]        @relation("LeadUploadedBy")
-  adAccounts               AdAccount[]   @relation("AdAccountOwner")
-  pancakePages             PancakePage[] @relation("PancakePageOwner")
-  assignedLeads            Lead[]        @relation("LeadAssignedTo")
-  heldLeads                Lead[]        @relation("LeadHeldBy")
-  carePoolLockedLeads      Lead[]        @relation("LeadCarePoolLockedBy")
-  removedFromCarePoolLeads Lead[]        @relation("LeadRemovedFromCarePoolBy")
-  deletedLeads             Lead[]        @relation("LeadDeletedBy")
+  uploadedLeads            Lead[]              @relation("LeadUploadedBy")
+  adAccounts               AdAccount[]         @relation("AdAccountOwner")
+  pancakePages             PancakePage[]       @relation("PancakePageOwner")
+  zaloAccountsOwned        ZaloAccount[]       @relation("ZaloAccountOwner")
+  zaloAccountMemberships   ZaloAccountMember[] @relation("ZaloAccountMemberAccount")
+  zaloMessagesSent         ZaloMessage[]       @relation("ZaloMessageSender")
+  assignedLeads            Lead[]              @relation("LeadAssignedTo")
+  heldLeads                Lead[]              @relation("LeadHeldBy")
+  carePoolLockedLeads      Lead[]              @relation("LeadCarePoolLockedBy")
+  removedFromCarePoolLeads Lead[]              @relation("LeadRemovedFromCarePoolBy")
+  deletedLeads             Lead[]              @relation("LeadDeletedBy")
   importJobs               ImportJob[]
 
   // Phase 3 — quan hệ ngược từ LeadNote
@@ -593,6 +596,8 @@ model Lead {
   careAssignments         CareAssignment[]
   pancakeConversations    PancakeConversation[]
   company                 OrderRecord?           @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  zaloContacts ZaloContact[]
 
   @@index([companyId])
   @@index([phoneNumber])
@@ -1477,19 +1482,19 @@ enum CheckinStatus {
  * Check in nên không được đụng tới.
  */
 model CompanyLocationConfig {
-  id               String   @id @default(uuid()) @db.Uuid
-  address          String   @db.VarChar(500)
-  latitude         Float
-  longitude        Float
-  allowedRadius    Int      @default(100) @map("allowed_radius_meters")
+  id            String   @id @default(uuid()) @db.Uuid
+  address       String   @db.VarChar(500)
+  latitude      Float
+  longitude     Float
+  allowedRadius Int      @default(100) @map("allowed_radius_meters")
   /// Mỗi văn phòng một vị trí (2026-11-12) — bản ghi cũ là của VP Hà Nội.
-  office           String   @default("hanoi") @db.VarChar(20)
+  office        String   @default("hanoi") @db.VarChar(20)
   /// Giờ đi làm "HH:mm" (2026-11-30) — null = chưa đặt, không xét muộn.
-  workStartTime    String?  @map("work_start_time") @db.VarChar(5)
+  workStartTime String?  @map("work_start_time") @db.VarChar(5)
   /// Giờ đi làm của người trực ca Sáng (T2–T7, theo Lịch trực) — null = dùng giờ chung.
-  dutyStartTime    String?  @map("duty_start_time") @db.VarChar(5)
-  updatedById      String   @map("updated_by") @db.Uuid
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  dutyStartTime String?  @map("duty_start_time") @db.VarChar(5)
+  updatedById   String   @map("updated_by") @db.Uuid
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
   updatedBy Account @relation(fields: [updatedById], references: [id])
 
@@ -2613,4 +2618,126 @@ model LatePenaltyNote {
   @@unique([accountId, date])
   @@index([date])
   @@map("late_penalty_notes")
+}
+
+/// Zalo Hub (2026-12-08, user duyệt): tài khoản Zalo CÁ NHÂN của công ty (mỗi Sale 1 tài khoản)
+/// đăng nhập bằng quét QR qua thư viện giả lập Zalo Web (zca-js). Không lưu mật khẩu Zalo — chỉ
+/// lưu phiên đăng nhập (cookie + mã thiết bị) đã mã hoá. Tiến trình nghe tin chạy riêng
+/// (dist/src/zalo-worker.js, PM2 "saram-zalo"), nói chuyện với CRM qua pg LISTEN/NOTIFY.
+model ZaloAccount {
+  id               String    @id @default(uuid()) @db.Uuid
+  /// Tên gợi nhớ do Admin đặt (vd "Saram tuyển dụng 01").
+  label            String    @db.VarChar(120)
+  zaloUid          String?   @unique @map("zalo_uid") @db.VarChar(64)
+  zaloName         String?   @map("zalo_name") @db.VarChar(255)
+  avatarUrl        String?   @map("avatar_url") @db.VarChar(1000)
+  /// Nhân viên phụ trách tài khoản (hội thoại mặc định thuộc người này).
+  ownerId          String    @map("owner_id") @db.Uuid
+  encryptedSession String?   @map("encrypted_session")
+  /// pending_qr | connected | disconnected | error
+  status           String    @default("pending_qr") @db.VarChar(20)
+  lastError        String?   @map("last_error") @db.VarChar(500)
+  /// Ảnh QR (data URI) tạm thời khi đang chờ quét — xoá khi đăng nhập xong.
+  qrImage          String?   @map("qr_image")
+  qrUpdatedAt      DateTime? @map("qr_updated_at")
+  connectedAt      DateTime? @map("connected_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
+
+  owner         Account             @relation("ZaloAccountOwner", fields: [ownerId], references: [id])
+  members       ZaloAccountMember[]
+  contacts      ZaloContact[]
+  conversations ZaloConversation[]
+
+  @@map("zalo_accounts")
+}
+
+/// Người được chăm sóc chung một tài khoản Zalo (ngoài người phụ trách) — user 2026-12-08.
+model ZaloAccountMember {
+  id            String   @id @default(uuid()) @db.Uuid
+  zaloAccountId String   @map("zalo_account_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  zaloAccount ZaloAccount @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  account     Account     @relation("ZaloAccountMemberAccount", fields: [accountId], references: [id])
+
+  @@unique([zaloAccountId, accountId])
+  @@map("zalo_account_members")
+}
+
+/// Người chat với một tài khoản Zalo (theo mã người dùng Zalo). leadId: hồ sơ ứng viên đã liên kết
+/// (nhân viên bấm "Liên kết hồ sơ" — phần mềm chỉ đề xuất theo số điện thoại, không tự nối).
+model ZaloContact {
+  id            String   @id @default(uuid()) @db.Uuid
+  zaloAccountId String   @map("zalo_account_id") @db.Uuid
+  zaloUid       String   @map("zalo_uid") @db.VarChar(64)
+  displayName   String   @map("display_name") @db.VarChar(255)
+  avatarUrl     String?  @map("avatar_url") @db.VarChar(1000)
+  phone         String?  @db.VarChar(20)
+  leadId        String?  @map("lead_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  zaloAccount  ZaloAccount       @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  lead         Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  conversation ZaloConversation?
+
+  @@unique([zaloAccountId, zaloUid])
+  @@index([phone])
+  @@index([leadId])
+  @@map("zalo_contacts")
+}
+
+/// Hội thoại 1-1 (giai đoạn 1 chưa làm nhóm Zalo). Chờ trả lời = last_inbound_at > last_outbound_at.
+model ZaloConversation {
+  id              String    @id @default(uuid()) @db.Uuid
+  zaloAccountId   String    @map("zalo_account_id") @db.Uuid
+  contactId       String    @unique @map("contact_id") @db.Uuid
+  pinned          Boolean   @default(false)
+  important       Boolean   @default(false)
+  unreadCount     Int       @default(0) @map("unread_count")
+  lastMessageAt   DateTime? @map("last_message_at")
+  lastMessageText String?   @map("last_message_text") @db.VarChar(500)
+  lastInboundAt   DateTime? @map("last_inbound_at")
+  lastOutboundAt  DateTime? @map("last_outbound_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  zaloAccount ZaloAccount   @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  contact     ZaloContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  messages    ZaloMessage[]
+
+  @@index([zaloAccountId, lastMessageAt])
+  @@map("zalo_conversations")
+}
+
+/// Tin nhắn. Tin gửi từ RMS: tạo trước với status "queued", tiến trình Zalo gửi xong ghi mã tin.
+/// Tin nhân viên gửi từ điện thoại cũng về đây (direction "out", sent_by trống). Giữ 6 tháng.
+model ZaloMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  zaloMsgId      String?  @map("zalo_msg_id") @db.VarChar(64)
+  /// in | out
+  direction      String   @db.VarChar(3)
+  /// text | image | file | sticker | link | other
+  kind           String   @default("text") @db.VarChar(20)
+  text           String?
+  /// Ảnh / tệp: { url, thumb, name, size, path (tệp RMS tải lên), width, height }.
+  attachment     Json?
+  /// queued | sent | failed | delivered | seen | recalled
+  status         String   @default("sent") @db.VarChar(12)
+  error          String?  @db.VarChar(500)
+  sentById       String?  @map("sent_by") @db.Uuid
+  sentAt         DateTime @default(now()) @map("sent_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation ZaloConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sentBy       Account?         @relation("ZaloMessageSender", fields: [sentById], references: [id])
+
+  @@unique([conversationId, zaloMsgId])
+  @@index([conversationId, sentAt])
+  @@index([sentAt])
+  @@map("zalo_messages")
 }
