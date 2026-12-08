@@ -149,7 +149,33 @@ export function PancakeSection({
               ];
               return (
                 <tr key={i.id}>
-                  <td className={td}>{i.name}</td>
+                  <td className={td}>
+                    {i.name}
+                    {/* Đổi tên page (user 2026-12-08): người phụ trách hoặc Admin. */}
+                    {mine && canConnect && (
+                      <button
+                        type="button"
+                        title="Sửa tên"
+                        disabled={busyId === i.id}
+                        className="ml-1.5 text-xs text-brand-600 hover:underline disabled:opacity-50"
+                        onClick={() => {
+                          const name = window.prompt("Tên page", i.name)?.trim();
+                          if (!name || name === i.name) return;
+                          void act(
+                            i.id,
+                            () =>
+                              clientApi(`/pancake/pages/${i.id}/name`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ name }),
+                              }),
+                            "Đã đổi tên",
+                          );
+                        }}
+                      >
+                        Sửa
+                      </button>
+                    )}
+                  </td>
                   <td className={td}>
                     {isAdmin ? (
                       <Select

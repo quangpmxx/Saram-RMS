@@ -20,6 +20,7 @@ import {
   ConnectPancakeDto,
   PancakeMktSourceDto,
   PancakeOwnerDto,
+  PancakeRenameDto,
   PancakePagesQueryDto,
   PancakeSelectedPostsDto,
   PancakeUpNoteDto,
@@ -103,6 +104,17 @@ export class PancakeController {
     if (!POST_ID_RE.test(postId))
       throw new BadRequestException('Mã bài không hợp lệ');
     return this.service.setPostNote(postId, dto.up_note, user);
+  }
+
+  /** Đổi tên page hiển thị (user 2026-12-08). */
+  @Patch('pages/:id/name')
+  @RequireCap('mkt.link_own')
+  rename(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PancakeRenameDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.service.rename(id, dto.name, user);
   }
 
   @Delete('pages/:id')

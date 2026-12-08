@@ -438,7 +438,33 @@ export function MarketingHubClient({
                       i.owner.full_name
                     )}
                   </td>
-                  <td className="px-3 py-2">{i.name}</td>
+                  <td className="px-3 py-2">
+                    {i.name}
+                    {/* Đổi tên TKQC (user 2026-12-08): người phụ trách hoặc Admin. */}
+                    {mine && canConnect && (
+                      <button
+                        type="button"
+                        title="Sửa tên"
+                        disabled={busyId === i.id}
+                        className="ml-1.5 text-xs text-brand-600 hover:underline disabled:opacity-50"
+                        onClick={() => {
+                          const name = window.prompt("Tên tài khoản quảng cáo", i.name)?.trim();
+                          if (!name || name === i.name) return;
+                          void act(
+                            i.id,
+                            () =>
+                              clientApi(`/marketing-hub/ad-accounts/${i.id}/name`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ name }),
+                              }),
+                            "Đã đổi tên",
+                          );
+                        }}
+                      >
+                        Sửa
+                      </button>
+                    )}
+                  </td>
                   <td className="px-3 py-2">{PLATFORM_LABEL[i.platform]}</td>
                   <td className="px-3 py-2">
                     {canConfig ? (

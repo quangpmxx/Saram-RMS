@@ -19,6 +19,7 @@ import {
 import { MarketingHubService } from './marketing-hub.service';
 import {
   ChangeOwnerDto,
+  RenameAdAccountDto,
   ConnectAdAccountDto,
   MarketingPeriodQueryDto,
   OverviewQueryDto,
@@ -171,6 +172,17 @@ export class MarketingHubController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.service.saveMktSources(dto.items, user);
+  }
+
+  /** Đổi tên TKQC hiển thị (user 2026-12-08). */
+  @Patch('ad-accounts/:id/name')
+  @RequireCap('mkt.link_own')
+  rename(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RenameAdAccountDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.service.rename(id, dto.name, user);
   }
 
   @Delete('ad-accounts/:id')

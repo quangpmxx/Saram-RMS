@@ -143,6 +143,31 @@ export class PancakeService {
     return page;
   }
 
+  /** Đổi tên page (user 2026-12-08): người phụ trách hoặc người có quyền giao phụ trách. */
+  async rename(id: string, name: string, user: AuthenticatedUser) {
+    const page = await this.findPage(id);
+    if (!can(user, 'mkt.assign_owner') && page.ownerId !== user.id) {
+      throw new ForbiddenException('Bạn chỉ được sửa page của mình');
+    }
+    const next = name.trim();
+    if (!next) throw new BadRequestException('Nhập tên page');
+    if (next === page.name) return { ok: true };
+    await this.prisma.pancakePage.update({
+      where: { id },
+      data: { name: next },
+    });
+    await this.audit.log({
+      accountId: user.id,
+      actionType: 'update',
+      entityType: 'pancake_page',
+      entityId: id,
+      fieldChanged: 'name',
+      oldValue: page.name,
+      newValue: next,
+    });
+    return { ok: true };
+  }
+
   async disconnect(id: string, user: AuthenticatedUser) {
     const page = await this.findPage(id);
     if (!can(user, 'mkt.assign_owner') && page.ownerId !== user.id) {

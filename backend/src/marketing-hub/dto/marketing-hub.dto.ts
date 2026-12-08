@@ -49,6 +49,14 @@ export class ChangeOwnerDto {
   owner_id: string;
 }
 
+/** Đổi tên TKQC hiển thị trong phần mềm (user 2026-12-08). */
+export class RenameAdAccountDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Nhập tên tài khoản quảng cáo' })
+  @MaxLength(255)
+  name: string;
+}
+
 export class SetAdsetStatusDto {
   @IsBoolean()
   active: boolean;

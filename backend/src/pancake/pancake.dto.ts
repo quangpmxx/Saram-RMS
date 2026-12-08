@@ -31,6 +31,14 @@ export class PancakeOwnerDto {
   @IsUUID('4') owner_id: string;
 }
 
+/** Đổi tên page hiển thị trong phần mềm (user 2026-12-08). */
+export class PancakeRenameDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Nhập tên page' })
+  @MaxLength(255)
+  name: string;
+}
+
 export class PancakeMktSourceDto {
   /** null = bỏ gắn. */
   @IsOptional() @IsUUID('4') mkt_source_id: string | null;

@@ -160,7 +160,7 @@ export class MarketingHubService implements OnApplicationBootstrap {
           ? await this.prisma.adAccount.update({
               where: { id: existing.id },
               data: {
-                name: fb.name,
+                // Giữ tên đã đổi trong phần mềm (2026-12-08), không lấy lại tên Facebook.
                 encryptedToken: encrypted,
                 status: 'connected',
                 lastError: null,
@@ -577,6 +577,28 @@ export class MarketingHubService implements OnApplicationBootstrap {
       }
     }
     return { added, failedTokens };
+  }
+
+  /** Đổi tên TKQC (user 2026-12-08): người phụ trách hoặc người có quyền giao phụ trách. */
+  async rename(id: string, name: string, user: AuthenticatedUser) {
+    const account = await this.prisma.adAccount.findUnique({ where: { id } });
+    if (!account)
+      throw new NotFoundException('Không tìm thấy tài khoản quảng cáo');
+    this.assertCanManage(account, user);
+    const next = name.trim();
+    if (!next) throw new BadRequestException('Nhập tên tài khoản quảng cáo');
+    if (next === account.name) return { ok: true };
+    await this.prisma.adAccount.update({ where: { id }, data: { name: next } });
+    await this.audit.log({
+      accountId: user.id,
+      actionType: 'update',
+      entityType: 'ad_account',
+      entityId: id,
+      fieldChanged: 'name',
+      oldValue: account.name,
+      newValue: next,
+    });
+    return { ok: true };
   }
 
   async disconnect(id: string, user: AuthenticatedUser) {
