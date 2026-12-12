@@ -27,11 +27,45 @@ export function normalizePhone(raw: string | undefined | null): string | null {
 
 /** SĐT đầu tiên hợp lệ Pancake bắt được trong hội thoại. */
 export function pickPhone(c: PancakeConversation): string | null {
+  return pickPhones(c)[0] ?? null;
+}
+
+/** Mọi SĐT hợp lệ (không trùng) Pancake bắt được trong hội thoại, theo thứ tự Pancake trả. */
+export function pickPhones(c: PancakeConversation): string[] {
+  const out: string[] = [];
   for (const p of c.recent_phone_numbers ?? []) {
     const n = normalizePhone(p.phone_number);
-    if (n) return n;
+    if (n && !out.includes(n)) out.push(n);
   }
-  return null;
+  return out;
+}
+
+/** Cùng số gửi lại trong một box chỉ up lại khi lần up trước đã quá 1 ngày (user chốt 2026-12-12). */
+export const SAME_PHONE_REUP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Box chat ĐÃ có số: số nào cần up lại? Số mới (chưa từng thấy trong box) → up ngay.
+ * Cùng số → up lại khi hội thoại có tin mới sau lần thấy số gần nhất và đã quá 1 ngày
+ * (Pancake không cho biết lúc khách gửi lại số, chỉ cho danh sách số trong hội thoại).
+ */
+export function pickReUpPhone(
+  phones: string[],
+  known: {
+    phoneNumbers: string[];
+    phoneNumber: string;
+    phoneSeenAt: Date | null;
+  },
+  updatedAt: Date,
+  now: Date,
+): string | null {
+  const seen = new Set([...known.phoneNumbers, known.phoneNumber]);
+  const fresh = phones.find((p) => !seen.has(p));
+  if (fresh) return fresh;
+  if (phones.length === 0 || !known.phoneSeenAt) return null;
+  if (updatedAt <= known.phoneSeenAt) return null;
+  if (now.getTime() - known.phoneSeenAt.getTime() < SAME_PHONE_REUP_MS)
+    return null;
+  return phones.includes(known.phoneNumber) ? known.phoneNumber : phones[0];
 }
 
 /**

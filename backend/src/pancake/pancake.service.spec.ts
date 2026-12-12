@@ -22,12 +22,27 @@ const conv = (id: string, phone?: string): PancakeConversation => ({
 function setup(opts: {
   active?: boolean;
   origin?: { id: string; name: string } | null;
-  existing?: { id: string; phoneNumber: string | null } | null;
+  existing?: {
+    id: string;
+    phoneNumber: string | null;
+    phoneNumbers?: string[];
+    phoneSeenAt?: Date | null;
+  } | null;
 }) {
   let position = 0;
   const prisma = {
     pancakeConversation: {
-      findUnique: jest.fn().mockResolvedValue(opts.existing ?? null),
+      findUnique: jest.fn().mockResolvedValue(
+        opts.existing
+          ? {
+              phoneNumbers: [],
+              phoneSeenAt: null,
+              postId: null,
+              adId: null,
+              ...opts.existing,
+            }
+          : null,
+      ),
       create: jest.fn().mockResolvedValue({ id: 'row-1' }),
       update: jest.fn().mockResolvedValue({ id: 'row-1' }),
     },
@@ -130,13 +145,51 @@ describe('PancakeService — Up tự động', () => {
     expect(candidates.create).not.toHaveBeenCalled();
   });
 
-  it('hội thoại đã có SĐT từ trước: không up lại', async () => {
+  it('cùng số, lần up trước chưa quá 1 ngày: không up lại', async () => {
     const { prisma, candidates, record } = setup({
-      existing: { id: 'row-1', phoneNumber: '0911111111' },
+      existing: {
+        id: 'row-1',
+        phoneNumber: '0911111111',
+        phoneSeenAt: new Date(),
+      },
     });
     await record(conv('c1', '0911111111'));
     expect(prisma.pancakeConversation.update).not.toHaveBeenCalled();
     expect(candidates.create).not.toHaveBeenCalled();
+  });
+
+  it('cùng số gửi lại sau hơn 1 ngày: up lại, giữ lead_id lần đầu', async () => {
+    const { prisma, candidates, record } = setup({
+      existing: {
+        id: 'row-1',
+        phoneNumber: '0911111111',
+        phoneSeenAt: new Date('2026-11-02T00:00:00Z'),
+      },
+    });
+    await record(conv('c1', '0911111111'));
+    expect(candidates.create).toHaveBeenCalledTimes(1);
+    expect(prisma.pancakeConversation.update).toHaveBeenCalledTimes(1);
+    expect(
+      prisma.pancakeConversation.update.mock.calls[0][0].data.leadId,
+    ).toBeUndefined();
+  });
+
+  it('box đã có số, khách gửi số mới: up ngay số mới', async () => {
+    const { candidates, record } = setup({
+      existing: {
+        id: 'row-1',
+        phoneNumber: '0911111111',
+        phoneSeenAt: new Date(),
+      },
+    });
+    await record({
+      ...conv('c1'),
+      recent_phone_numbers: [
+        { phone_number: '0911111111' },
+        { phone_number: '0922222222' },
+      ],
+    });
+    expect(candidates.create.mock.calls[0][0].phone_number).toBe('0922222222');
   });
 
   it('hội thoại cũ mới để lại SĐT: up', async () => {

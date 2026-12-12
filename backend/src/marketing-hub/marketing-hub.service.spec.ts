@@ -256,6 +256,7 @@ describe('MarketingHubService', () => {
   it('overview: TKQC dùng chung — camp "[MÃ]" tính cho người có mã, camp không mã + phần lệch cho người phụ trách; data từ camp có mã chuyển sang người đó', async () => {
     const day = new Date('2026-11-01T00:00:00.000Z');
     const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       adAccount: {
         findMany: jest.fn().mockResolvedValue([
           {

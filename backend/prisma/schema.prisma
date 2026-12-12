@@ -1913,7 +1913,10 @@ model PancakeConversation {
   /// Thời điểm khách bắt đầu hội thoại (inserted_at của Pancake).
   startedAt      DateTime  @map("started_at")
   phoneNumber    String?   @map("phone_number") @db.VarChar(20)
+  /// Lần thấy số gần nhất (lần up gần nhất) — 2026-12-12 cập nhật mỗi lần up lại.
   phoneSeenAt    DateTime? @map("phone_seen_at")
+  /// Mọi SĐT đã thấy trong box (số mới khác số cũ → up thêm). phone_number vẫn là số đầu tiên.
+  phoneNumbers   String[]  @default([]) @map("phone_numbers") @db.VarChar(20)
   leadId         String?   @map("lead_id") @db.Uuid
   /// Bài của hội thoại: bài của quảng cáo khách bấm (inbox) hoặc bài khách bình luận.
   postId         String?   @map("post_id") @db.VarChar(128)

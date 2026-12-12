@@ -238,7 +238,7 @@ export class CandidatesService {
        WHERE pc.ad_id IS NOT NULL
          -- Hội thoại đã gắn data; data up tay số lấy từ Pancake thì khớp theo SĐT.
          AND (pc.lead_id = ${id}::uuid
-              OR pc.phone_number = (SELECT phone_number FROM leads WHERE id = ${id}::uuid))
+              OR (SELECT phone_number FROM leads WHERE id = ${id}::uuid) = ANY(pc.phone_numbers))
        ORDER BY (pc.lead_id IS NOT DISTINCT FROM ${id}::uuid) DESC,
                 pc.phone_seen_at DESC NULLS LAST
        LIMIT 1`;

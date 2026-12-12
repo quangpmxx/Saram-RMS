@@ -4,6 +4,8 @@ import {
   normalizePhone,
   pageIdFromToken,
   pickPhone,
+  pickPhones,
+  pickReUpPhone,
   pickPost,
 } from './pancake.util';
 import { parsePancakeTime } from './pancake.client';
@@ -118,5 +120,47 @@ describe('pickPost', () => {
       postId: null,
       adId: null,
     });
+  });
+});
+
+describe('pickPhones / pickReUpPhone (khách gửi số lại trong box đã có data)', () => {
+  const now = new Date('2026-12-12T10:00:00Z');
+  const dayAgo = new Date('2026-12-11T09:00:00Z');
+  const known = {
+    phoneNumbers: ['0987654321'],
+    phoneNumber: '0987654321',
+    phoneSeenAt: dayAgo,
+  };
+  it('bỏ số trùng, số không hợp lệ', () => {
+    expect(
+      pickPhones({
+        id: '1',
+        type: 'INBOX',
+        inserted_at: '',
+        updated_at: '',
+        recent_phone_numbers: [
+          { phone_number: '0987654321' },
+          { phone_number: '+84987654321' },
+          { phone_number: '12' },
+          { phone_number: '0912345678' },
+        ],
+      }),
+    ).toEqual(['0987654321', '0912345678']);
+  });
+  it('số mới → up ngay', () => {
+    expect(
+      pickReUpPhone(
+        ['0987654321', '0912345678'],
+        { ...known, phoneSeenAt: now },
+        now,
+        now,
+      ),
+    ).toBe('0912345678');
+  });
+  it('cùng số: chỉ up lại khi quá 1 ngày và có tin mới', () => {
+    expect(pickReUpPhone(['0987654321'], known, now, now)).toBe('0987654321');
+    expect(pickReUpPhone(['0987654321'], known, dayAgo, now)).toBeNull();
+    const recent = { ...known, phoneSeenAt: new Date('2026-12-12T01:00:00Z') };
+    expect(pickReUpPhone(['0987654321'], recent, now, now)).toBeNull();
   });
 });

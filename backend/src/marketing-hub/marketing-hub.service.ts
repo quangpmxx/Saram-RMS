@@ -949,22 +949,48 @@ export class MarketingHubService implements OnApplicationBootstrap {
           : [])(),
       // Data up tự động từ quảng cáo (Pancake) — tách theo mã MKT trong tên chiến dịch.
       useCodes && sourceIds.length
-        ? this.prisma.pancakeConversation.findMany({
-            where: {
-              adId: { not: null },
-              leadId: { not: null },
-              lead: {
-                deletedAt: null,
-                mktSourceId: { in: sourceIds },
-                uploadedAt: uploadedInRange,
+        ? (async () => {
+            const linked = await this.prisma.pancakeConversation.findMany({
+              where: {
+                adId: { not: null },
+                leadId: { not: null },
+                lead: {
+                  deletedAt: null,
+                  mktSourceId: { in: sourceIds },
+                  uploadedAt: uploadedInRange,
+                },
               },
-            },
-            select: {
-              leadId: true,
-              adId: true,
-              lead: { select: { mktSourceId: true } },
-            },
-          })
+              select: {
+                leadId: true,
+                adId: true,
+                lead: { select: { mktSourceId: true } },
+              },
+            });
+            // Data up lại trong box đã có data (khách gửi số lại — 2026-12-12): không gắn lead_id,
+            // khớp theo số đã thấy trong box (chỉ box up tự động, tức đã có lead_id).
+            const reUps = await this.prisma.$queryRaw<
+              { lead_id: string; ad_id: string; mkt_source_id: string }[]
+            >`
+              SELECT DISTINCT ON (l.id) l.id AS lead_id, c.ad_id, l.mkt_source_id
+                FROM leads l
+                JOIN pancake_conversations c
+                  ON c.ad_id IS NOT NULL AND c.lead_id IS NOT NULL AND c.lead_id <> l.id
+                 AND l.phone_number = ANY(c.phone_numbers)
+               WHERE l.deleted_at IS NULL
+                 AND l.mkt_source_id = ANY(${sourceIds}::uuid[])
+                 AND l.uploaded_at >= (${uploadedInRange.gte.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+                 AND l.uploaded_at < (${uploadedInRange.lt.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+                 AND NOT EXISTS (SELECT 1 FROM pancake_conversations x WHERE x.lead_id = l.id)
+               ORDER BY l.id, c.phone_seen_at DESC NULLS LAST`;
+            return [
+              ...linked,
+              ...reUps.map((r) => ({
+                leadId: r.lead_id,
+                adId: r.ad_id,
+                lead: { mktSourceId: r.mkt_source_id },
+              })),
+            ];
+          })()
         : Promise.resolve(
             [] as {
               leadId: string | null;
@@ -1275,9 +1301,12 @@ export class MarketingHubService implements OnApplicationBootstrap {
            ORDER BY lead_id, phone_seen_at DESC NULLS LAST
         ) pl ON pl.lead_id = l.id
         LEFT JOIN (
-          SELECT DISTINCT ON (phone_number) phone_number, ad_id FROM pancake_conversations
-           WHERE phone_number IS NOT NULL AND ad_id IS NOT NULL
-           ORDER BY phone_number, phone_seen_at DESC NULLS LAST
+          -- Mọi số đã thấy trong box (khách gửi số khác → data up lại vẫn khớp camp) — 2026-12-12.
+          SELECT DISTINCT ON (p.phone_number) p.phone_number, c.ad_id
+            FROM pancake_conversations c
+           CROSS JOIN LATERAL unnest(c.phone_numbers) AS p(phone_number)
+           WHERE c.ad_id IS NOT NULL
+           ORDER BY p.phone_number, c.phone_seen_at DESC NULLS LAST
         ) pp ON pl.lead_id IS NULL AND pp.phone_number = l.phone_number
         CROSS JOIN LATERAL (SELECT COALESCE(pl.ad_id, pp.ad_id) AS ad_id) pc
         LEFT JOIN fb_ads fa ON fa.ad_id = pc.ad_id

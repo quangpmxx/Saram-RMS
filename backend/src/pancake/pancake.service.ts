@@ -29,8 +29,9 @@ import {
   buildSequence,
   customerName,
   pageIdFromToken,
-  pickPhone,
+  pickPhones,
   pickPost,
+  pickReUpPhone,
 } from './pancake.util';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -46,6 +47,10 @@ const vnToday = () =>
   new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const vnDaysAgo = (n: number) =>
   new Date(Date.now() + 7 * 3600_000 - n * DAY_MS).toISOString().slice(0, 10);
+
+type PancakeConversationRow = NonNullable<
+  Awaited<ReturnType<PrismaService['pancakeConversation']['findUnique']>>
+>;
 
 type PageRow = {
   id: string;
@@ -839,7 +844,8 @@ export class PancakeService {
     c: PancakeConversation,
     allowLead: boolean,
   ): Promise<void> {
-    const phone = pickPhone(c);
+    const phones = pickPhones(c);
+    const phone = phones[0] ?? null;
     const { postId, adId } = pickPost(c);
     const where = {
       pancakePageId_conversationId: {
@@ -862,6 +868,9 @@ export class PancakeService {
           },
         });
       }
+      if (existing.phoneNumber) {
+        await this.reUp(page, existing, phones, c, allowLead);
+      }
       return;
     }
     const row = existing
@@ -869,6 +878,7 @@ export class PancakeService {
           where: { id: existing.id },
           data: {
             phoneNumber: phone,
+            phoneNumbers: phones,
             phoneSeenAt: new Date(),
             ...(postId ? { postId, adId } : {}),
           },
@@ -880,6 +890,7 @@ export class PancakeService {
             type: (c.type || 'INBOX').slice(0, 16),
             startedAt: parsePancakeTime(c.inserted_at),
             phoneNumber: phone,
+            phoneNumbers: phones,
             phoneSeenAt: phone ? new Date() : null,
             postId,
             adId,
@@ -897,6 +908,54 @@ export class PancakeService {
     }
   }
 
+  /**
+   * Box đã có số mà khách gửi số lại (2026-12-12): số mới → up ngay; cùng số → up lại nếu lần
+   * trước đã quá 1 ngày. Số trùng vẫn về nhóm giữ số như thường. phone_number / lead_id giữ
+   * lần đầu; data up lại khớp quảng cáo theo phone_numbers.
+   */
+  private async reUp(
+    page: PageRow,
+    existing: PancakeConversationRow,
+    phones: string[],
+    c: PancakeConversation,
+    allowLead: boolean,
+  ): Promise<void> {
+    if (!existing.phoneNumber) return;
+    const target = pickReUpPhone(
+      phones,
+      {
+        phoneNumbers: existing.phoneNumbers,
+        phoneNumber: existing.phoneNumber,
+        phoneSeenAt: existing.phoneSeenAt,
+      },
+      parsePancakeTime(c.updated_at),
+      new Date(),
+    );
+    if (!target) return;
+    await this.prisma.pancakeConversation.update({
+      where: { id: existing.id },
+      data: {
+        phoneSeenAt: new Date(),
+        phoneNumbers: [
+          ...new Set([
+            ...existing.phoneNumbers,
+            existing.phoneNumber,
+            ...phones,
+          ]),
+        ],
+      },
+    });
+    if (!allowLead) return;
+    try {
+      await this.autoUp(page, null, target, customerName(c), existing.postId);
+    } catch (e) {
+      this.logger.error(
+        `Up lại tự động lỗi (page ${page.name}, hội thoại ${c.id})`,
+        e as Error,
+      );
+    }
+  }
+
   private async getFacebookSourceId(): Promise<string | null> {
     if (this.facebookSourceId) return this.facebookSourceId;
     const src = await this.prisma.leadSource.findFirst({
@@ -909,7 +968,8 @@ export class PancakeService {
   /** Tạo data như nhập tay (lọc trùng 7 ngày, chia trong nhóm, thông báo). Số trùng không tính lượt. */
   private async autoUp(
     page: PageRow,
-    conversationRowId: string,
+    /** null: up lại trong box đã có data — giữ lead_id của lần đầu. */
+    conversationRowId: string | null,
     phone: string,
     name: string,
     postId: string | null,
@@ -960,9 +1020,11 @@ export class PancakeService {
       },
       { id: owner.id, role: owner.role, sessionId: 'pancake-auto-up' },
     );
-    await this.prisma.pancakeConversation.update({
-      where: { id: conversationRowId },
-      data: { leadId: result.candidate.id },
-    });
+    if (conversationRowId) {
+      await this.prisma.pancakeConversation.update({
+        where: { id: conversationRowId },
+        data: { leadId: result.candidate.id },
+      });
+    }
   }
 }
