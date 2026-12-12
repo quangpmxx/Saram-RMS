@@ -1,4 +1,4 @@
-import { mapZaloMessage } from './zalo-message-map';
+import { mapSyncedMessage, mapZaloMessage } from './zalo-message-map';
 import { pgConnectionString } from './zalo-channel';
 
 describe('mapZaloMessage', () => {
@@ -65,5 +65,38 @@ describe('pgConnectionString', () => {
     expect(
       pgConnectionString('postgres://u:p@h/db?schema=public&sslmode=require'),
     ).toBe('postgres://u:p@h/db?sslmode=require');
+  });
+});
+
+describe('mapSyncedMessage (tin đồng bộ từ điện thoại)', () => {
+  it('chữ, ảnh, tệp, tin thoại', () => {
+    expect(mapSyncedMessage({ msgType: 1, content: 'Chào bạn' })).toMatchObject(
+      { kind: 'text', text: 'Chào bạn' },
+    );
+    expect(
+      mapSyncedMessage({
+        msgType: 2,
+        content: '',
+        meta: {
+          attachs: [{ href: 'https://x/a.jpg', thumb: 'https://x/t.jpg' }],
+        },
+      }).kind,
+    ).toBe('image');
+    expect(
+      mapSyncedMessage({
+        msgType: 0,
+        content: '',
+        meta: {
+          attachs: [
+            {
+              href: 'https://x/f',
+              title: 'cv.pdf',
+              params: '{"fileSize":"10"}',
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({ kind: 'file', attachment: { name: 'cv.pdf', size: 10 } });
+    expect(mapSyncedMessage({ msgType: 3, content: '' }).kind).toBe('other');
   });
 });

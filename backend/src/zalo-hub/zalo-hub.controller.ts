@@ -75,6 +75,15 @@ export class ZaloHubController {
     return this.service.login(id, dto.qr, user);
   }
 
+  @Post('accounts/:id/sync')
+  @HttpCode(HttpStatus.OK)
+  syncOld(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.service.syncOld(id, user);
+  }
+
   @Patch('accounts/:id')
   updateAccount(
     @Param('id', ParseUUIDPipe) id: string,

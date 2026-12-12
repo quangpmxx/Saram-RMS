@@ -10,6 +10,7 @@ import { join } from 'path';
 import {
   CloseReason,
   LoginQRCallbackEventType,
+  SyncDeviceStatus,
   ThreadType,
   Zalo,
   type API,
@@ -17,6 +18,7 @@ import {
   type DeliveredMessage,
   type Message,
   type SeenMessage,
+  type SyncedMessage,
   type Undo,
 } from 'zca-js';
 import { PrismaService } from '../prisma/prisma.service';
@@ -32,7 +34,11 @@ import {
   type ZaloCommand,
   type ZaloEvent,
 } from './zalo-channel';
-import { mapZaloMessage } from './zalo-message-map';
+import {
+  mapSyncedMessage,
+  mapZaloMessage,
+  type MappedZaloMessage,
+} from './zalo-message-map';
 
 interface Session {
   api: API;
@@ -42,6 +48,8 @@ interface Session {
 const ZALO_OPTIONS = { selfListen: true, checkUpdate: false, logging: false };
 /** Tin RMS gửi còn chờ mã tin Zalo: bản sao Zalo trả về trong khoảng này coi là cùng một tin. */
 const ECHO_WINDOW_MS = 5 * 60 * 1000;
+/** Đồng bộ tin cũ từ điện thoại: lấy tin trong bao nhiêu ngày gần nhất (user chốt 2026-12-12). */
+const SYNC_DAYS = 30;
 
 /**
  * Zalo Hub (2026-12-08): tiến trình RIÊNG (dist/src/zalo-worker.js, PM2 "saram-zalo") giữ kết nối
@@ -100,6 +108,7 @@ export class ZaloWorkerService
       else if (cmd.t === 'send') await this.send(cmd.messageId);
       else if (cmd.t === 'logout') this.drop(cmd.accountId);
       else if (cmd.t === 'find') await this.find(cmd);
+      else if (cmd.t === 'sync') await this.syncOld(cmd.accountId);
     } catch (e) {
       this.logger.error(`Lệnh ${cmd.t} lỗi: ${errText(e)}`);
     }
@@ -169,7 +178,8 @@ export class ZaloWorkerService
         ({ api, zalo } = await this.loginQr(accountId));
         if (!api || !zalo) return;
       }
-      await this.attach(accountId, api, zalo);
+      // Vừa quét QR xong → tự xin điện thoại đồng bộ tin cũ (giống Zalo Web).
+      await this.attach(accountId, api, zalo, forceQr);
     } catch (e) {
       this.logger.error(`Đăng nhập ${accountId} lỗi: ${errText(e)}`);
       await this.setAccount(accountId, {
@@ -250,7 +260,12 @@ export class ZaloWorkerService
   }
 
   /** Gắn phiên đã đăng nhập: kiểm trùng tài khoản Zalo, lưu hồ sơ, mở bộ nghe tin. */
-  private async attach(accountId: string, api: API, zalo: Zalo): Promise<void> {
+  private async attach(
+    accountId: string,
+    api: API,
+    zalo: Zalo,
+    syncAfter = false,
+  ): Promise<void> {
     const uid = api.getOwnId();
     const other = await this.prisma.zaloAccount.findFirst({
       where: { zaloUid: uid, id: { not: accountId }, deletedAt: null },
@@ -332,7 +347,102 @@ export class ZaloWorkerService
       qrImage: null,
       lastError: null,
     });
+    if (syncAfter) l.once('cipher_key', () => void this.syncOld(accountId));
     l.start({ retryOnClose: true });
+  }
+
+  // ------------------------------------------------------------------ đồng bộ tin cũ
+
+  /** Tài khoản đang đồng bộ tin cũ — không chạy 2 lượt song song. */
+  private readonly syncing = new Set<string>();
+
+  /**
+   * Xin điện thoại gửi tin 1-1 trong SYNC_DAYS ngày gần nhất (như "Đồng bộ tin nhắn" của Zalo Web):
+   * điện thoại hiện hỏi, nhân viên bấm Đồng ý. Tiến độ ghi vào last_error để RMS hiện cho người xem.
+   */
+  private async syncOld(accountId: string): Promise<void> {
+    const api = this.sessions.get(accountId)?.api;
+    if (!api || this.syncing.has(accountId)) return;
+    this.syncing.add(accountId);
+    const note = (lastError: string) =>
+      this.setAccount(accountId, { lastError: lastError.slice(0, 500) }).catch(
+        () => undefined,
+      );
+    try {
+      await note(
+        'Đồng bộ tin nhắn cũ: mở Zalo trên điện thoại và bấm Đồng ý khi được hỏi…',
+      );
+      const from = new Date();
+      from.setHours(0, 0, 0, 0);
+      from.setDate(from.getDate() - SYNC_DAYS);
+      const res = await api.syncMessages({
+        from: from.getTime(),
+        deviceName: 'Saram RMS',
+        onProgress: (p) => {
+          if (p.type === 'device_status') {
+            if (p.status === SyncDeviceStatus.Confirmed)
+              void note(
+                'Đồng bộ tin nhắn cũ: điện thoại đã đồng ý, đang nhận tin…',
+              );
+          } else if (p.type === 'messages') {
+            void note(
+              `Đồng bộ tin nhắn cũ: đã nhận ${p.messages} tin (${p.conversations}/${p.totalConversations} hội thoại)…`,
+            );
+          }
+        },
+      });
+      const ownId = api.getOwnId();
+      let saved = 0;
+      let convs = 0;
+      for (const c of res.conversations) {
+        if (c.type !== ThreadType.User || !c.threadId) continue; // chỉ chat 1-1
+        let convId: string | null = null;
+        for (const m of c.messages) {
+          const id = await this.saveSynced(accountId, ownId, c.threadId, m);
+          if (id) {
+            saved++;
+            convId = id;
+          }
+        }
+        if (convId) {
+          convs++;
+          // Báo RMS một lần mỗi hội thoại (không bắn từng tin).
+          await this.emit({ t: 'message', accountId, conversationId: convId });
+        }
+      }
+      await note(
+        `Đã đồng bộ ${saved} tin nhắn cũ (${convs} hội thoại, ${SYNC_DAYS} ngày gần nhất)`,
+      );
+    } catch (e) {
+      this.logger.warn(`Đồng bộ tin cũ ${accountId} lỗi: ${errText(e)}`);
+      await note(
+        `Chưa đồng bộ được tin nhắn cũ (${errText(e)}) — mở Zalo trên điện thoại, có mạng rồi bấm "Đồng bộ tin nhắn cũ" lại`,
+      );
+    } finally {
+      this.syncing.delete(accountId);
+    }
+  }
+
+  /** Lưu một tin đồng bộ từ điện thoại; trả mã hội thoại nếu là tin mới. */
+  private saveSynced(
+    accountId: string,
+    ownId: string,
+    threadId: string,
+    m: SyncedMessage,
+  ): Promise<string | null> {
+    // Không giải được người gửi → đoán theo trạng thái (tin mình gửi: Gửi lỗi / Đang gửi / Đã gửi).
+    const out = m.uidFrom
+      ? m.uidFrom === ownId
+      : Number(m.status) >= 1 && Number(m.status) <= 3;
+    return this.saveMessage(accountId, {
+      threadId,
+      out,
+      name: null,
+      zaloMsgId: m.msgId !== '0' ? m.msgId : `c${m.cliMsgId}`,
+      mapped: mapSyncedMessage(m),
+      sentAt: new Date(Number(m.ts) || Date.now()),
+      backfill: true,
+    });
   }
 
   // ------------------------------------------------------------------ nhận tin
@@ -396,25 +506,48 @@ export class ZaloWorkerService
     msg: Message,
     backfill: boolean,
   ): Promise<void> {
-    try {
-      if (msg.type !== ThreadType.User) return; // giai đoạn 1: chỉ chat 1-1
-      const d = msg.data;
-      const out = msg.isSelf;
-      const conv = await this.ensureContact(
+    if (msg.type !== ThreadType.User) return; // giai đoạn 1: chỉ chat 1-1
+    const d = msg.data;
+    const convId = await this.saveMessage(accountId, {
+      threadId: msg.threadId,
+      out: msg.isSelf,
+      name: msg.isSelf ? null : d.dName,
+      zaloMsgId: String(d.msgId),
+      mapped: mapZaloMessage(d),
+      sentAt: new Date(Number(d.ts) || Date.now()),
+      backfill,
+    });
+    if (convId)
+      await this.emit({
+        t: 'message',
         accountId,
-        msg.threadId,
-        out ? null : d.dName,
-      );
-      const zaloMsgId = String(d.msgId);
+        conversationId: convId,
+      }).catch(() => undefined);
+  }
+
+  /** Lưu một tin (trùng mã tin thì bỏ qua). Trả mã hội thoại nếu có tin mới, null nếu không. */
+  private async saveMessage(
+    accountId: string,
+    a: {
+      threadId: string;
+      out: boolean;
+      name: string | null;
+      zaloMsgId: string;
+      mapped: MappedZaloMessage;
+      sentAt: Date;
+      backfill: boolean;
+    },
+  ): Promise<string | null> {
+    const { out, zaloMsgId, mapped, sentAt, backfill } = a;
+    try {
+      const conv = await this.ensureContact(accountId, a.threadId, a.name);
       const exists = await this.prisma.zaloMessage.findUnique({
         where: {
           conversationId_zaloMsgId: { conversationId: conv.id, zaloMsgId },
         },
         select: { id: true },
       });
-      if (exists) return;
-      const mapped = mapZaloMessage(d);
-      const sentAt = new Date(Number(d.ts) || Date.now());
+      if (exists) return null;
       if (out) {
         // Bản sao của tin vừa gửi từ RMS → chỉ ghi mã tin, không tạo tin thứ hai.
         const pending = await this.prisma.zaloMessage.findFirst({
@@ -435,7 +568,7 @@ export class ZaloWorkerService
             where: { id: pending.id },
             data: { zaloMsgId, status: 'sent' },
           });
-          return;
+          return conv.id;
         }
       }
       await this.prisma.zaloMessage.create({
@@ -469,9 +602,10 @@ export class ZaloWorkerService
               : {}),
         },
       });
-      await this.emit({ t: 'message', accountId, conversationId: conv.id });
+      return conv.id;
     } catch (e) {
       this.logger.warn(`Lưu tin Zalo lỗi: ${errText(e)}`);
+      return null;
     }
   }
 

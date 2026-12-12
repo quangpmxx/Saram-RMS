@@ -395,6 +395,27 @@ export class ZaloHubService implements OnModuleInit, OnModuleDestroy {
     return { ok: true };
   }
 
+  /** Xin điện thoại đồng bộ tin nhắn cũ — cùng quyền với đăng nhập lại. */
+  async syncOld(id: string, user: AuthenticatedUser) {
+    const acc = await this.loadAccount(id, user);
+    if (!this.canManage(user) && acc.ownerId !== user.id) {
+      throw new ForbiddenException(
+        'Chỉ người phụ trách hoặc người quản lý Zalo được đồng bộ tin nhắn',
+      );
+    }
+    if (acc.status !== 'connected') {
+      throw new BadRequestException(
+        'Tài khoản Zalo chưa kết nối — kết nối lại trước khi đồng bộ',
+      );
+    }
+    await this.prisma.zaloAccount.update({
+      where: { id },
+      data: { lastError: 'Đang gửi yêu cầu đồng bộ tới điện thoại…' },
+    });
+    await this.command({ t: 'sync', accountId: id });
+    return { ok: true };
+  }
+
   async updateAccount(
     id: string,
     dto: UpdateZaloAccountDto,

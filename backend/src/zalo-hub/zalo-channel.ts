@@ -16,6 +16,8 @@ export type ZaloCommand =
   | { t: 'login'; accountId: string; qr: boolean }
   | { t: 'send'; messageId: string }
   | { t: 'logout'; accountId: string }
+  /** Xin điện thoại đồng bộ tin nhắn cũ (30 ngày) — như Zalo Web. */
+  | { t: 'sync'; accountId: string }
   /** Tìm người dùng Zalo theo SĐT để mở hội thoại mới (CRM chờ trả lời `found`). */
   | { t: 'find'; reqId: string; accountId: string; phone: string };
 

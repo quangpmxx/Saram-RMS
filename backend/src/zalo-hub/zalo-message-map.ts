@@ -95,3 +95,67 @@ export function mapZaloMessage(raw: RawZaloMessage): MappedZaloMessage {
     preview: label,
   };
 }
+
+/** Tin đồng bộ từ điện thoại (zca-js syncMessages): msgType là số, tệp/ảnh nằm trong meta.attachs. */
+export interface RawSyncedMessage {
+  msgType: number;
+  content: string;
+  meta?: {
+    attachs?: {
+      type?: string;
+      title?: string;
+      href?: string;
+      thumb?: string;
+      params?: string;
+    }[];
+  };
+}
+
+/** msgType số của Zalo: 3 = tin thoại, 5 = video (theo zca-js sendVoice/sendVideo). */
+const SYNC_VOICE = 3;
+const SYNC_VIDEO = 5;
+const IMAGE_URL = /\.(jpe?g|png|gif|webp)(\?|$)/i;
+
+/** Đổi tin đồng bộ sang dạng thô của Zalo Web rồi dùng chung mapZaloMessage. */
+export function mapSyncedMessage(m: RawSyncedMessage): MappedZaloMessage {
+  if (m.msgType === SYNC_VOICE)
+    return mapZaloMessage({ msgType: 'chat.voice', content: {} });
+  if (m.msgType === SYNC_VIDEO)
+    return mapZaloMessage({ msgType: 'chat.video.msg', content: {} });
+  const a = m.meta?.attachs?.[0];
+  if (a && (a.href || a.title)) {
+    const content = {
+      title: a.title ?? '',
+      href: a.href ?? '',
+      thumb: a.thumb ?? '',
+      params: a.params ?? '',
+    };
+    const type = a.type ?? '';
+    if (type.includes('.')) return mapZaloMessage({ msgType: type, content });
+    const p = parseParams(a.params);
+    if (p.fileSize || p.fileExt)
+      return mapZaloMessage({ msgType: 'share.file', content });
+    if (IMAGE_URL.test(a.href ?? '') || (!a.title && a.thumb))
+      return mapZaloMessage({ msgType: 'chat.photo', content });
+    return mapZaloMessage({ msgType: '', content });
+  }
+  const text = m.content ?? '';
+  // Tin không phải chữ: nội dung là chuỗi JSON (ảnh, liên kết, sticker…).
+  if (text.startsWith('{')) {
+    try {
+      const o: unknown = JSON.parse(text);
+      if (o && typeof o === 'object') {
+        const r = o as Record<string, unknown>;
+        if (r.catId != null || r.type === 'sticker')
+          return mapZaloMessage({ msgType: 'chat.sticker', content: r });
+        const href = str(r.href);
+        if (href && IMAGE_URL.test(href) && !str(r.title))
+          return mapZaloMessage({ msgType: 'chat.photo', content: r });
+        return mapZaloMessage({ msgType: '', content: r });
+      }
+    } catch {
+      /* chữ thường bắt đầu bằng "{" */
+    }
+  }
+  return mapZaloMessage({ msgType: 'webchat', content: text });
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock3, Download, Link2, Pencil, QrCode, RefreshCw, Search, Trash2, UserRound, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, Download, History, Link2, Pencil, QrCode, RefreshCw, Search, Trash2, UserRound, XCircle } from "lucide-react";
 import { clientApi, clientApiBlob } from "@/lib/api-client";
 import { useToast } from "@/lib/toast-context";
 import { Button } from "@/components/ui/button";
@@ -96,6 +96,16 @@ export function ZaloLinkAccounts({
       await clientApi(`/zalo-hub/accounts/${id}/login`, { method: "POST", body: JSON.stringify({ qr }) });
       if (qr) setQrFor(id);
       else toast.success("Đang kết nối lại…");
+      onChanged();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const syncOld = async (id: string) => {
+    try {
+      await clientApi(`/zalo-hub/accounts/${id}/sync`, { method: "POST" });
+      toast.success("Đã gửi yêu cầu — mở Zalo trên điện thoại và bấm Đồng ý");
       onChanged();
     } catch (e) {
       toast.error((e as Error).message);
@@ -224,7 +234,7 @@ export function ZaloLinkAccounts({
                           <UserRound className="size-3.5" /> {a.owner.name}
                           {a.members.length > 0 && <span>+ {a.members.length} người chăm sóc chung</span>}
                         </div>
-                        {!ok && a.last_error && <div className="max-w-md text-xs text-amber-700">{a.last_error}</div>}
+                        {a.last_error && <div className={`max-w-md text-xs ${ok ? "text-slate-500" : "text-amber-700"}`}>{a.last_error}</div>}
                       </div>
                     </div>
                   </td>
@@ -244,6 +254,11 @@ export function ZaloLinkAccounts({
                       {a.can_login && !ok && a.zalo_uid && (
                         <ActionButton title="Kết nối lại" onClick={() => login(a.id, false)}>
                           <RefreshCw className="size-[18px]" />
+                        </ActionButton>
+                      )}
+                      {a.can_login && ok && (
+                        <ActionButton title="Đồng bộ tin nhắn cũ (30 ngày) từ điện thoại" onClick={() => syncOld(a.id)}>
+                          <History className="size-[18px]" />
                         </ActionButton>
                       )}
                       {a.can_login && (
@@ -330,7 +345,7 @@ function QrModal({ account, onClose }: { account: ZaloAccount | null; onClose: (
         ) : (
           <div className="grid size-64 animate-pulse place-items-center rounded-xl bg-slate-100 text-sm text-slate-400">Đang lấy mã QR…</div>
         )}
-        {account?.last_error && account.status !== "connected" && <p className="text-center text-sm text-slate-600">{account.last_error}</p>}
+        {account?.last_error && <p className="text-center text-sm text-slate-600">{account.last_error}</p>}
       </div>
     </Modal>
   );
