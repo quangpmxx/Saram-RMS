@@ -73,7 +73,7 @@ export interface CareSaleOption {
   team_name: string | null;
 }
 
-type StatusFilter = "" | "not_cared" | "cared" | "assigned_pending";
+type StatusFilter = "" | "not_cared" | "cared" | "assigned_pending" | "never_cared";
 
 interface CareFilters {
   search: string;
@@ -824,7 +824,8 @@ export function CareWarehousePanel({
             onChange={(e) => applyFilters({ ...filters, status: e.target.value as StatusFilter })}
           >
             <option value="">Tất cả</option>
-            <option value="not_cared">Chưa chăm sóc</option>
+            <option value="never_cared">Chưa chăm sóc</option>
+            <option value="not_cared">Chưa CS trong 30 ngày</option>
             <option value="cared">Đã chăm sóc</option>
             <option value="assigned_pending">Đã giao, chưa xử lý</option>
           </Select>
@@ -1631,6 +1632,7 @@ function RandomAssignModal({
             </p>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               {[
+                [-1, "Chưa chăm sóc"],
                 [0, "Chưa CS trong 30 ngày"],
                 [1, "CS 1 lần"],
                 [2, "CS 2 lần"],

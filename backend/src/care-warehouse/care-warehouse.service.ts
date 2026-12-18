@@ -347,6 +347,8 @@ export class CareWarehouseService {
       if (query.status === 'assigned_pending' && !s.assigned_pending) {
         return false;
       }
+      // Chưa chăm sóc: chưa từng có ghi chú chăm sóc nào (2026-12-18).
+      if (query.status === 'never_cared' && total?.count) return false;
       if (
         query.assignee_id &&
         s.open_assignment?.assignee_id !== query.assignee_id
@@ -796,7 +798,7 @@ export class CareWarehouseService {
       where: leadWhere,
       select: { id: true, assignedTeamId: true },
     });
-    const { summaries } = await this.loadLeadSummaries(
+    const { summaries, totals } = await this.loadLeadSummaries(
       leadWhere,
       leads.map((l) => l.id),
       monthStart,
@@ -811,7 +813,12 @@ export class CareWarehouseService {
       const priority = s?.random_priority ?? null;
       // Lọc theo số lần CS trong 30 ngày (4 = từ 4 lần trở lên).
       const bucket = Math.min(s?.month_care_count ?? 0, 4);
-      return priority === null || (countFilter && !countFilter.has(bucket))
+      // -1 = chưa chăm sóc: chưa từng có ghi chú chăm sóc nào (2026-12-18).
+      const matches =
+        !countFilter ||
+        countFilter.has(bucket) ||
+        (countFilter.has(-1) && !totals.get(l.id)?.count);
+      return priority === null || !matches
         ? []
         : [{ leadId: l.id, teamId: l.assignedTeamId!, priority }];
     });

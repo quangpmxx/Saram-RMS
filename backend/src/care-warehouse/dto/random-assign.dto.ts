@@ -41,12 +41,13 @@ export class RandomPreviewDto {
 
   /**
    * Lọc loại data muốn giao theo số lần chăm sóc trong 30 ngày: 0, 1, 2, 3,
-   * 4 (= 4 lần trở lên). Bỏ trống = không lọc. Chọn nhiều = hợp của các nhóm.
+   * 4 (= 4 lần trở lên); -1 = chưa chăm sóc (chưa từng có ghi chú, 2026-12-18).
+   * Bỏ trống = không lọc. Chọn nhiều = hợp của các nhóm.
    */
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(5)
-  @IsIn([0, 1, 2, 3, 4], { each: true })
+  @ArrayMaxSize(6)
+  @IsIn([-1, 0, 1, 2, 3, 4], { each: true })
   care_counts?: number[];
 
   /**

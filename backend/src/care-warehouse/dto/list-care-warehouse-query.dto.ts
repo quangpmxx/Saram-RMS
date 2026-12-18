@@ -45,8 +45,8 @@ export class ListCareWarehouseQueryDto {
   scope: 'all' | 'assigned' = 'all';
 
   @IsOptional()
-  @IsIn(['not_cared', 'cared', 'assigned_pending'])
-  status?: 'not_cared' | 'cared' | 'assigned_pending';
+  @IsIn(['not_cared', 'cared', 'assigned_pending', 'never_cared'])
+  status?: 'not_cared' | 'cared' | 'assigned_pending' | 'never_cared';
 
   @IsOptional()
   @IsUUID('4')
