@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { SidebarNav, type NavItem } from "@/components/sidebar-nav";
+import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
 
 /**
  * Điều hướng trên điện thoại (2026-11-04): thay hàng menu cuộn ngang dưới
@@ -12,7 +12,7 @@ import { SidebarNav, type NavItem } from "@/components/sidebar-nav";
  * Không dùng thanh tab ở đáy (user bỏ 2026-11-04). Chỉ hiện dưới md.
  */
 
-function MobileDrawer({ navItems, onClose }: { navItems: NavItem[]; onClose: () => void }) {
+function MobileDrawer({ navGroups, onClose }: { navGroups: NavGroup[]; onClose: () => void }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -35,7 +35,7 @@ function MobileDrawer({ navItems, onClose }: { navItems: NavItem[]; onClose: () 
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
         onClick={onClose}
       />
-      <aside className="mobile-drawer-in app-sidebar absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-gradient-to-b from-brand-900 to-brand-950 pb-[env(safe-area-inset-bottom)] shadow-2xl">
+      <aside className="mobile-drawer-in app-sidebar absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-gradient-to-b from-[#102344] to-[#0b1a35] pb-[env(safe-area-inset-bottom)] shadow-2xl">
         <div className="flex items-center justify-between px-4 py-4">
           <Logo variant="light" size="sm" showWordmark slogan="Make Saram Great Again" href="/" />
           <button
@@ -49,7 +49,7 @@ function MobileDrawer({ navItems, onClose }: { navItems: NavItem[]; onClose: () 
         </div>
         {/* Bấm 1 mục → đóng menu (bắt sự kiện ở khối cha, không sửa SidebarNav). */}
         <div className="flex-1 pb-4" onClick={(event) => (event.target as HTMLElement).closest("a") && onClose()}>
-          <SidebarNav items={navItems} />
+          <SidebarNav groups={navGroups} />
         </div>
         <p className="px-5 pb-4 text-xs text-brand-200/50">
           Saram CRM · Nội bộ · ©PMQ ·{" "}
@@ -69,7 +69,7 @@ function MobileDrawer({ navItems, onClose }: { navItems: NavItem[]; onClose: () 
 }
 
 /** Nút ☰ trên header (chỉ điện thoại). */
-export function MobileMenuButton({ navItems }: { navItems: NavItem[] }) {
+export function MobileMenuButton({ navGroups }: { navGroups: NavGroup[] }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
@@ -81,7 +81,7 @@ export function MobileMenuButton({ navItems }: { navItems: NavItem[] }) {
       >
         <Menu className="h-5 w-5" strokeWidth={2} />
       </button>
-      {isOpen && <MobileDrawer navItems={navItems} onClose={() => setIsOpen(false)} />}
+      {isOpen && <MobileDrawer navGroups={navGroups} onClose={() => setIsOpen(false)} />}
     </>
   );
 }

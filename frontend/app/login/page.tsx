@@ -11,7 +11,7 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen w-screen overflow-hidden bg-slate-50">
+    <div className="relative min-h-screen w-screen overflow-hidden bg-slate-50 font-[family-name:var(--font-be-vietnam-pro)]">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 h-screen w-screen bg-cover bg-center bg-no-repeat"

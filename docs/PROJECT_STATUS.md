@@ -3,6 +3,7 @@
 Nguồn: README, `docs/14-roadmap.md`, `docs/15-tong-ra-soat-2026-10.md`, `git log`, `MODULE_REGISTRY`. Cập nhật khi xong tính năng lớn.
 
 ## Module trên sidebar (`frontend/lib/module-registry.ts`)
+Menu chia nhóm theo `NAV_GROUPS` (cùng file; module mới chưa xếp nhóm tự vào nhóm "Khác"; nhóm mà mọi mục đều bị khoá thì ẩn; không hiện tên nhóm, chỉ vạch mờ ngăn cách). Màu/nền dùng chung: biến `--ui-*` trong `frontend/app/globals.css` (Global UI Redesign 2026-12-26: menu navy thu gọn 64/240px + nút ghim lưu theo tài khoản, font Inter, giữ khoảng cách header/nội dung cũ; trang đăng nhập giữ font cũ).
 dashboard · candidates (Data lao động) · recruitment-schedule (Lịch tuyển dụng) · marketing-hub · media · zalo-hub · shuttle (Đưa đón) · reports · attendance (Chấm công) · accounting (Kế toán) · sales-entry (Nhập DS/Thưởng: tab Nhập doanh số → DS Sale, DS Media, DS Tuyển dụng, DS Đưa đón — 4 tab dùng chung bảng `sales_entry_records` phân biệt bằng cột `kind`, 3 tab sau có bộ cột theo file Excel mẫu: Tình trạng, Người tuyển, Check, Tổng công, Tổng giờ; tab Nhập thưởng = một danh sách thưởng dùng chung (`kind = bonus`: ID, Tên, Công ty, Ngày vào, Số tiền, STK, Tên TK, Ngân hàng, Người giới thiệu, Sale, Ghi chú, Ngày chi) để Kế toán chi, có dòng Tổng tiền và lọc Chưa chi/Đã chi) · calendar · audit-log · accounts · order-management (+ trang permissions, teams, requests, duplicates, account-settings).
 
 ## Tình trạng

@@ -190,6 +190,7 @@ html.dark .ring-amber-300 { --tw-ring-color: color-mix(in srgb, #f59e0b 48%, #12
 html.dark .ring-blue-100 { --tw-ring-color: color-mix(in srgb, #3b82f6 28%, #121212); }
 html.dark .ring-blue-200 { --tw-ring-color: color-mix(in srgb, #3b82f6 36%, #121212); }
 html.dark .ring-blue-200\/70 { --tw-ring-color: color-mix(in srgb, color-mix(in srgb, #3b82f6 36%, #121212) 70%, transparent); }
+html.dark .ring-brand-100 { --tw-ring-color: color-mix(in srgb, #3b82f6 28%, #121212); }
 html.dark .ring-brand-200 { --tw-ring-color: color-mix(in srgb, #3b82f6 36%, #121212); }
 html.dark .ring-brand-300 { --tw-ring-color: color-mix(in srgb, #3b82f6 48%, #121212); }
 html.dark .ring-emerald-200 { --tw-ring-color: color-mix(in srgb, #10b981 36%, #121212); }

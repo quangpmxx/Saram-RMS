@@ -31,7 +31,7 @@ import {
 import { cn } from "@/lib/cn";
 import { isNavActive } from "@/lib/nav-active";
 
-const ICONS = {
+export const NAV_ICONS = {
   home: LayoutDashboard,
   candidates: Users,
   accounts: UserCog,
@@ -56,7 +56,7 @@ const ICONS = {
   ai: Sparkles,
 } satisfies Record<string, LucideIcon>;
 
-export type NavIconKey = keyof typeof ICONS;
+export type NavIconKey = keyof typeof NAV_ICONS;
 
 export interface NavItem {
   href: string;
@@ -66,119 +66,76 @@ export interface NavItem {
   locked?: boolean;
 }
 
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
 const LOCKED_TITLE = "Bạn không có quyền vào trang này";
 
-export function SidebarNav({
-  items,
-  variant = "vertical",
-  collapsed = false,
-}: {
-  items: NavItem[];
-  variant?: "vertical" | "horizontal";
-  collapsed?: boolean;
-}) {
+/**
+ * Menu trái theo nhóm (Global UI Redesign 2026-12-26).
+ * Icon luôn đứng yên ở cùng vị trí (cách mép trái 22px = giữa khung 64px) — khi mở/thu chỉ chữ
+ * hiện/ẩn, nên không giật. Giữa các nhóm chỉ có vạch mờ, không hiện tên nhóm.
+ */
+export function SidebarNav({ groups, collapsed = false }: { groups: NavGroup[]; collapsed?: boolean }) {
   const pathname = usePathname();
 
-  if (variant === "horizontal") {
-    return (
-      <nav className="flex items-center gap-1 overflow-x-auto">
-        {items.map((item) => {
-          const active = isNavActive(pathname, item.href);
-          const Icon = ICONS[item.icon];
-          if (item.locked) {
-            return (
-              <span key={item.href} title={LOCKED_TITLE} className="flex shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-400 opacity-50">
-                <Icon className="h-4 w-4" strokeWidth={2} />
-                {item.label}
-                <Lock className="h-3 w-3" strokeWidth={2} />
-              </span>
-            );
-          }
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                active ? "bg-accent-50 text-accent-700" : "text-slate-600 hover:bg-slate-100",
-              )}
-            >
-              <Icon className="h-4 w-4" strokeWidth={2} />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-    );
-  }
+  const labelCls = cn(
+    "min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left transition-[opacity,max-width] duration-200",
+    collapsed ? "max-w-0 opacity-0" : "max-w-[170px] opacity-100 delay-75",
+  );
 
   return (
-    <nav className={cn("flex flex-col px-2.5", collapsed ? "gap-1" : "gap-0.5")}>
-      {items.map((item) => {
-        const active = isNavActive(pathname, item.href);
-        const Icon = ICONS[item.icon];
-        if (item.locked) {
-          return (
-            <span
-              key={item.href}
-              title={LOCKED_TITLE}
-              aria-disabled="true"
-              className={cn(
-                "group relative flex cursor-not-allowed items-center rounded-lg py-2 text-[13px] font-medium text-brand-100/75 opacity-35",
-                collapsed ? "justify-center px-0" : "gap-2.5 px-3",
-              )}
-            >
-              <Icon className={cn("shrink-0 text-brand-200/60", collapsed ? "h-5 w-5" : "h-[17px] w-[17px]")} strokeWidth={2} />
-              <span
-                className={cn(
-                  "flex-1 overflow-hidden whitespace-nowrap transition-[opacity,max-width]",
-                  collapsed ? "max-w-0 opacity-0 duration-100" : "max-w-[150px] opacity-100 delay-150 duration-200",
-                )}
-              >
-                {item.label}
-              </span>
-              {!collapsed && <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />}
-            </span>
-          );
-        }
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "group relative flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors",
-              collapsed ? "justify-center px-0" : "gap-2.5 px-3",
-              active ? "bg-accent-500/20 text-white" : "text-brand-100/75 hover:bg-white/5 hover:text-white",
-            )}
-          >
-            <Icon
-              className={cn(
-                "shrink-0 transition-[width,height]",
-                collapsed ? "h-5 w-5" : "h-[17px] w-[17px]",
-                active ? "text-accent-400" : "text-brand-200/60",
-              )}
-              strokeWidth={2}
-            />
-            <span
-              className={cn(
-                "overflow-hidden whitespace-nowrap transition-[opacity,max-width]",
-                collapsed ? "max-w-0 opacity-0 duration-100" : "max-w-[150px] opacity-100 delay-150 duration-200",
-              )}
-            >
-              {item.label}
-            </span>
-
-            {collapsed && (
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-full z-30 ml-3 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity delay-300 group-hover:opacity-100"
-              >
-                {item.label}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+    <nav className="flex flex-col px-2.5 pb-3">
+      {groups.map((group, gi) => (
+        <div key={group.label}>
+          {/* Không hiện tên nhóm (user 2026-12-26), chỉ vạch mờ ngăn cách giữa các nhóm. */}
+          {gi > 0 && <div aria-hidden className="mx-3 my-2 h-px bg-white/10" />}
+          <div className="flex flex-col gap-0.5">
+            {group.items.map((item) => {
+              const Icon = NAV_ICONS[item.icon];
+              if (item.locked) {
+                return (
+                  <span
+                    key={item.href + item.label}
+                    title={LOCKED_TITLE}
+                    aria-disabled="true"
+                    className="flex h-9 cursor-not-allowed items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#c9d5ea] opacity-35"
+                  >
+                    <Icon className="size-5 shrink-0" strokeWidth={1.8} />
+                    <span className={labelCls}>{item.label}</span>
+                    {!collapsed && <Lock className="size-3.5 shrink-0" strokeWidth={2} />}
+                  </span>
+                );
+              }
+              const active = isNavActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href + item.label}
+                  href={item.href}
+                  title={collapsed ? item.label : undefined}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "group relative flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150",
+                    active ? "bg-[#1e3a66] text-white" : "text-[#c9d5ea] hover:bg-white/[0.06] hover:text-white",
+                  )}
+                >
+                  {active && <span aria-hidden className="absolute top-2 bottom-2 -left-2.5 w-[3px] rounded-r-full bg-[#f97316]" />}
+                  <Icon
+                    className={cn(
+                      "size-5 shrink-0 transition-colors duration-150",
+                      active ? "text-[#fb923c]" : "text-[#8ea2c4] group-hover:text-white",
+                    )}
+                    strokeWidth={active ? 2.1 : 1.8}
+                  />
+                  <span className={labelCls}>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 }

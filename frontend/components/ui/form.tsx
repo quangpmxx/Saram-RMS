@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 type FieldSize = "xs" | "sm" | "md";
 
 const fieldBaseClass =
-  "w-full rounded-lg border border-slate-300 bg-white text-slate-900 shadow-sm transition-colors placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-100 disabled:text-slate-400";
+  "w-full rounded-lg border border-slate-300 bg-white text-slate-900 shadow-[0_1px_1px_rgb(16_35_68_/_0.03)] transition-[border-color,box-shadow] duration-150 placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-[3px] focus:ring-brand-500/15 disabled:bg-slate-100 disabled:text-slate-400";
 
 const FIELD_SIZE_CLASSES: Record<FieldSize, string> = {
   xs: "px-2 py-1 text-xs",

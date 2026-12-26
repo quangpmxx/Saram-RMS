@@ -137,3 +137,16 @@ export const MODULE_REGISTRY: ModuleRegistryEntry[] = [
   { code: "audit-log", href: "/audit-log", label: "Nhật ký", icon: "auditLog", defaultRoles: ["admin", "manager"] },
   { code: "accounts", href: "/accounts", label: "Quản lý tài khoản", icon: "accounts", defaultRoles: ["admin"] },
 ];
+
+/**
+ * Nhóm menu trái (Global UI Redesign 2026-12-26). Chỉ sắp xếp hiển thị — không đổi route/quyền.
+ * Module mới chưa xếp nhóm sẽ tự vào nhóm "Khác" ở cuối (layout.tsx), không bị mất khỏi menu.
+ */
+export const NAV_GROUPS: { label: string; codes: string[] }[] = [
+  { label: "Tổng quan", codes: ["dashboard"] },
+  { label: "Tuyển dụng", codes: ["candidates", "recruitment-schedule", "shuttle", "order-management", "calendar"] },
+  { label: "Truyền thông", codes: ["marketing-hub", "media", "zalo-hub"] },
+  { label: "Vận hành", codes: ["reports", "attendance"] },
+  { label: "Tài chính", codes: ["accounting", "sales-entry"] },
+  { label: "Hệ thống", codes: ["audit-log", "accounts"] },
+];

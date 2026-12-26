@@ -1,14 +1,33 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens dùng chung (Global UI Redesign 2026-12-26). Sidebar luôn tối nên dùng mã màu cố định;
+ * header/khung nội dung dùng biến để giao diện Tối (html.dark, cuối file) đổi theo.
+ */
 :root {
   --background: #f4f7fb;
-  --foreground: #0f172a;
+  --foreground: #172033;
+  --ui-sidebar: #102344;
+  --ui-sidebar-deep: #0b1a35;
+  --ui-sidebar-active: #1e3a66;
+  --ui-primary: #2563eb;
+  --ui-accent: #f97316;
+  --ui-card: #ffffff;
+  --ui-text: #172033;
+  --ui-text-muted: #64748b;
+  --ui-border: #e5eaf1;
+  --ui-success: #10b981;
+  --ui-warning: #f59e0b;
+  --ui-error: #ef4444;
+  --ui-shadow-soft: 0 1px 2px rgb(16 35 68 / 0.04), 0 1px 3px rgb(16 35 68 / 0.04);
+  --ui-shadow-pop: 0 12px 32px -8px rgb(16 35 68 / 0.18), 0 2px 6px rgb(16 35 68 / 0.06);
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-be-vietnam-pro);
+  --font-sans: var(--font-inter);
 
   /* Xanh dương — màu chính, cảm giác chuyên nghiệp/tin cậy. */
   --color-brand-50: #eff6ff;
@@ -37,7 +56,8 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "cv11";
 }
 
 /* Điện thoại (2026-11-04): menu trượt từ trái. */
@@ -62,6 +82,84 @@ body {
 * {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+/* Menu trái: thanh cuộn mờ trên nền tối. */
+.app-sidebar-scroll {
+  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+}
+.app-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgb(255 255 255 / 0.14);
+}
+/* Menu thu gọn: ẩn hẳn thanh cuộn (vẫn cuộn bằng con lăn). */
+.app-sidebar-scroll-hidden {
+  scrollbar-width: none;
+}
+
+/* Hiệu ứng xuất hiện nhẹ cho dropdown / popup (Global UI Redesign 2026-12-26). */
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ui-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ui-pop-in {
+  animation: ui-pop-in 160ms var(--ui-ease);
+  transform-origin: top right;
+}
+.ui-modal-in {
+  animation: ui-modal-in 200ms var(--ui-ease);
+}
+.ui-fade-in {
+  animation: ui-fade-in 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-pop-in,
+  .ui-modal-in,
+  .ui-fade-in {
+    animation: none;
+  }
+  .app-sidebar,
+  .app-sidebar * {
+    transition-duration: 0ms !important;
+  }
 }
 
 /*
@@ -204,4 +302,16 @@ html.dark .payroll-viz {
   --pv-6: #9085e9;
   --pv-other: #64748b;
   --pv-track: #1c2740;
+}
+
+/* Giao diện Tối cho các token (dark-theme.css tự sinh không đổi màu dạng biến). */
+html.dark {
+  --ui-card: #121212;
+  --ui-text: #e5e5e5;
+  --ui-text-muted: #a1a1a1;
+  --ui-border: #262626;
+  --ui-shadow-soft: none;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background-color: #3d3d3d;
 }

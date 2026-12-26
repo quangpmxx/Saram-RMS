@@ -1,14 +1,14 @@
-import Image from "next/image";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { serverApi } from "@/lib/api-server";
 import { getMyModulePermissions } from "@/lib/module-permission";
 import { type BirthdayToday } from "@/lib/types";
-import { MODULE_REGISTRY } from "@/lib/module-registry";
+import { MODULE_REGISTRY, NAV_GROUPS } from "@/lib/module-registry";
 import { Logo } from "@/components/logo";
 import { CollapsibleSidebar } from "@/components/collapsible-sidebar";
-import { type NavItem } from "@/components/sidebar-nav";
+import { type NavGroup, type NavItem } from "@/components/sidebar-nav";
+import { HeaderTitle } from "@/components/header-title";
 import { MobileMenuButton } from "@/components/mobile-nav";
 import { UserMenu } from "@/components/user-menu";
 import { NotificationBell } from "@/components/notification-bell";
@@ -70,12 +70,24 @@ export default async function DashboardLayout({
   // Lỗi lấy quyền (map rỗng) → không khoá mục nào, trang tự chặn như cũ.
   const permissions = await getMyModulePermissions();
   const hasPermissionData = Object.keys(permissions).length > 0;
-  const navItems: NavItem[] = MODULE_REGISTRY.filter((item) => !item.hideInNav).map((item) => ({
+  const navEntries = MODULE_REGISTRY.filter((item) => !item.hideInNav);
+  const toNavItem = (item: (typeof navEntries)[number]): NavItem => ({
     href: item.href,
     label: item.label,
     icon: item.icon,
     locked: hasPermissionData && (permissions[item.code] ?? "none") === "none",
-  }));
+  });
+  // Nhóm menu (2026-12-26): theo NAV_GROUPS; module chưa xếp nhóm → nhóm "Khác" để không bị mất.
+  // Ẩn cả nhóm khi mọi mục trong nhóm đều không có quyền (user yêu cầu).
+  const groupedCodes = new Set(NAV_GROUPS.flatMap((g) => g.codes));
+  const leftovers = navEntries.filter((item) => !groupedCodes.has(item.code));
+  const navGroups: NavGroup[] = [
+    ...NAV_GROUPS.map((g) => ({
+      label: g.label,
+      items: g.codes.flatMap((code) => navEntries.filter((item) => item.code === code)).map(toNavItem),
+    })),
+    { label: "Khác", items: leftovers.map(toNavItem) },
+  ].filter((g) => g.items.some((item) => !item.locked));
 
   return (
     <CapabilityProvider capabilities={user.capabilities ?? []}>
@@ -110,7 +122,7 @@ export default async function DashboardLayout({
             gradient nhẹ + confetti/bóng bay khi có sinh nhật hôm nay.
           */}
           <BirthdayLayoutBackground>
-            <CollapsibleSidebar navItems={navItems} />
+            <CollapsibleSidebar navGroups={navGroups} userId={user.id} />
 
             <div id={APP_SCROLL_CONTAINER_ID} className="flex min-w-0 flex-1 flex-col md:h-screen md:overflow-y-auto">
               {/*
@@ -126,13 +138,15 @@ export default async function DashboardLayout({
                 <BirthdayHeaderStrip />
                 {/* UI Polish — tinh chỉnh mật độ hiển thị: py-2.5 → py-1.5 (giảm ~28% chiều
                     cao header khi cộng với avatar/font thu nhỏ trong UserMenu). */}
+                {/* UI Polish — tinh chỉnh mật độ hiển thị: py-2.5 → py-1.5 (giảm ~28% chiều
+                    cao header khi cộng với avatar/font thu nhỏ trong UserMenu). Giữ nguyên khi đổi giao diện 2026-12-26. */}
                 <div className="flex items-center justify-between gap-2 px-3 py-1.5 md:gap-3 md:px-5 md:py-1">
                   <div className="flex shrink-0 items-center gap-1 md:hidden">
-                    <MobileMenuButton navItems={navItems} />
+                    <MobileMenuButton navGroups={navGroups} />
                     <Logo size="sm" showWordmark={false} href="/" />
                   </div>
-                  <div className="hidden md:block">
-                    <PageTitleSlot />
+                  <div className="hidden min-w-0 md:block">
+                    <HeaderTitle />
                   </div>
                   <BirthdayBanner currentAccountId={user.id} />
                   <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-3">
@@ -144,37 +158,11 @@ export default async function DashboardLayout({
                   </div>
                 </div>
               </BirthdayHeaderBackground>
-              {/* pt-1.5: hàng đầu mỗi trang (thường là thanh tab) cách header ~6px — yêu cầu người dùng 2026-11-23, áp dụng mọi trang. */}
+              {/* pt-1.5: hàng đầu mỗi trang (thường là thanh tab) cách header ~6px — yêu cầu người dùng 2026-11-23, áp dụng mọi trang. Bỏ logo chìm giữa trang (2026-12-26). */}
               <main className="relative flex-1 px-3 pt-1.5 pb-3 sm:px-4 sm:pb-4 md:px-6 md:pb-6">
                 {/* Điện thoại: header không còn chỗ cho tiêu đề trang → hiện ngay đầu nội dung. */}
                 <div className="relative z-10 mb-2 empty:hidden md:hidden">
                   <PageTitleSlot />
-                </div>
-                {/* Nền mờ logo công ty — yêu cầu trực tiếp người dùng (2026-07-14):
-                    đã áp dụng riêng cho Dashboard trước, nay chuyển lên layout dùng
-                    chung để áp dụng cho MỌI trang module ("áp dụng nền logo này cho
-                    tất cả các trang module khác đi"). Đã tách nền trắng khỏi
-                    public/saram-logo.jpg (xem public/saram-logo-transparent.png).
-                    "sticky top-0 h-screen" + "-mb-[100vh]" để logo luôn dính giữa
-                    khung nhìn hiện tại kể cả khi cuộn (absolute inset-0 sẽ canh
-                    giữa theo toàn bộ chiều cao nội dung — với trang dài sẽ bị đẩy
-                    xuống dưới màn hình đầu, lỗi thực tế đã gặp). z-0 để luôn nằm
-                    dưới nội dung mọi trang (z-10) — mọi trang PHẢI đặt nội dung
-                    trong khối z-10 để logo không đè lên (đã bọc sẵn bên dưới).
-                    2026-10-29: đổi sang logo Đại Việt (assets/2.jpg, đã tách nền →
-                    public/dai-viet-logo-transparent.png) theo yêu cầu người dùng. */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none sticky top-0 z-0 -mb-[100vh] flex h-screen items-center justify-center overflow-hidden"
-                >
-                  <Image
-                    src="/dai-viet-logo-transparent.png"
-                    alt=""
-                    width={800}
-                    height={835}
-                    priority
-                    className="app-watermark w-[380px] opacity-[0.07] select-none sm:w-[460px]"
-                  />
                 </div>
                 <div className="relative z-10">
                   {children}

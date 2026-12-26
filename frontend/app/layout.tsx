@@ -1,14 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Be_Vietnam_Pro } from "next/font/google";
+import { Be_Vietnam_Pro, Inter } from "next/font/google";
 import "./globals.css";
 // Giao diện Tối (html.dark) — tự sinh, xem scripts/generate-dark-theme.mjs. Nạp
 // riêng ở đây vì @import trong globals.css không được Turbopack (next dev) nạp.
 import "./dark-theme.css";
 
+// Font chính Inter (Global UI Redesign 2026-12-26) — next/font tự tải về máy chủ lúc build, không gọi Google khi chạy.
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["vietnamese", "latin"],
+  display: "swap",
+});
+// Giữ font cũ riêng cho trang đăng nhập (user: không đổi trang đăng nhập).
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
   subsets: ["vietnamese", "latin"],
   weight: ["400", "500", "600", "700", "800"],
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -43,7 +51,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={`${beVietnamPro.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="vi" className={`${inter.variable} ${beVietnamPro.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>

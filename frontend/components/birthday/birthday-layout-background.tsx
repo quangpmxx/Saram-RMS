@@ -21,7 +21,7 @@ export function BirthdayLayoutBackground({ children }: { children: ReactNode }) 
     <div
       className={cn(
         "flex min-h-screen transition-colors duration-700 md:h-screen md:overflow-hidden",
-        active ? "bg-gradient-to-br from-brand-50 via-orange-50/50 to-accent-50" : "bg-slate-50",
+        active ? "bg-gradient-to-br from-brand-50 via-orange-50/50 to-accent-50" : "bg-[var(--background)]",
       )}
     >
       {active && <BirthdayConfettiLayer />}

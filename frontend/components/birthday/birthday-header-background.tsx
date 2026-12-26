@@ -21,7 +21,7 @@ export function BirthdayHeaderBackground({ children }: { children: ReactNode }) 
     <header
       className={cn(
         "sticky top-0 z-50 border-b backdrop-blur transition-colors duration-700",
-        active ? "border-pink-200 bg-pink-50/90" : "border-slate-200 bg-white/95",
+        active ? "border-pink-200 bg-pink-50/90" : "border-[var(--ui-border)] bg-[var(--ui-card)] shadow-[0_1px_2px_rgb(16_35_68_/_0.04)]",
       )}
     >
       {children}

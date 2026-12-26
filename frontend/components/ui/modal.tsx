@@ -31,7 +31,7 @@ export function Modal({
     // thường: nền mờ che hết trang, kể cả header).
     // Điện thoại (<sm): popup nằm GIỮA màn hình (user 2026-11-04, bỏ kiểu dính đáy),
     // lề 12px, nút bấm ở chân tự xuống dòng. Từ sm trở lên giữ nguyên như cũ.
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-900/50 p-3 backdrop-blur-sm sm:p-4">
+    <div className="ui-fade-in fixed inset-0 z-[60] overflow-y-auto bg-slate-900/45 p-3 backdrop-blur-[3px] sm:p-4">
       <div className="flex min-h-full items-center justify-center">
         {/* max-h-[85vh] + overflow-y-auto: modal có nội dung dài hơn màn hình
             (vd Cài đặt tài khoản: ảnh đại diện + họ tên + đổi mật khẩu) vẫn
@@ -40,7 +40,7 @@ export function Modal({
             hưởng vì chưa bao giờ chạm ngưỡng 85vh. */}
         <div
           className={cn(
-            "flex max-h-[90dvh] w-full flex-col rounded-2xl bg-white shadow-2xl shadow-slate-900/20 sm:my-8 sm:max-h-[85vh]",
+            "ui-modal-in flex max-h-[90dvh] w-full flex-col rounded-2xl border border-slate-200/70 bg-white shadow-2xl shadow-slate-900/20 sm:my-8 sm:max-h-[85vh]",
             maxWidth,
           )}
         >
